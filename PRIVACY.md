@@ -1,0 +1,55 @@
+# Privacy
+
+Deskmate reacts to your typing, so it has to be told when you type. That's the same kind of
+access a keylogger has, and you shouldn't have to take our word for what we do with it. So here
+is exactly what happens, and where to check it.
+
+## What Deskmate knows
+
+**That a key went down, or a mouse button. Never which one.** The listener in
+[`src-tauri/src/input/`](src-tauri/src/input/) turns every event into one of two words, `key`
+or `click`, and that's all that leaves it. No key, no character, no text, no pointer position.
+Nothing is stored, logged or counted up over time.
+
+How each system's listener gets there:
+
+| System | How it listens | What it reads from an event |
+| --- | --- | --- |
+| macOS | A listen-only event tap ([`macos.rs`](src-tauri/src/input/macos.rs)): it can watch events go by, never change or block them | The event's kind (key down, button down), and whether a key is repeating because it's held |
+| Windows | Low-level keyboard and mouse hooks ([`windows.rs`](src-tauri/src/input/windows.rs)) | The message's kind (key down, button down); the structure that names the key is never read |
+| Linux | The kernel's input devices ([`linux.rs`](src-tauri/src/input/linux.rs)) | The event's kind and value (pressed, released, repeating), and its code only to tell a mouse button from a key |
+
+The listener uses no library: each file calls its system's own interface directly, so all of the
+code that sees your input is in those three files and [`mod.rs`](src-tauri/src/input/mod.rs).
+
+**Where your cursor is, roughly, so Tompel can look at it.** Four times a second, while he's
+awake and you haven't switched this off, the window asks where the cursor is and turns it into
+left, right, up, down or ahead. The position itself goes nowhere.
+
+## What Deskmate keeps
+
+One file, `settings.json`, in the app's configuration folder: Tompel's size, what he reacts to,
+your break reminder, and where you left his window. Nothing else is written anywhere.
+
+## What Deskmate sends
+
+**Nothing. It can't.** It has no networking code and no permission to reach the network: its
+Content Security Policy in [`tauri.conf.json`](src-tauri/tauri.conf.json) allows no address
+outside the app. The links in the settings window open in your own browser, and they're a fixed
+list in [`links.rs`](src-tauri/src/links.rs).
+
+No account, no analytics, no crash reports, no update checks. Updates come from wherever you
+installed it: itch.io, GitHub or Homebrew.
+
+## The permission prompts
+
+- **macOS** asks for Input Monitoring, and its wording ("receive keystrokes from any application")
+  is about what the permission allows, not what an app does with it. You can switch it off in
+  System Settings → Privacy & Security → Input Monitoring at any time; Tompel then simply stops
+  typing along.
+- **Linux** has no prompt: reading input devices takes membership of the `input` group. That
+  group can read every keystroke on the machine, for any program you run, so join it knowingly.
+  Without it, Tompel still does everything except type along.
+- **Windows** doesn't ask.
+
+Questions, or something here that doesn't match the code: [open an issue](https://github.com/itriumid/felterra-deskmate/issues).
