@@ -1,8 +1,11 @@
-// Tompel at his desk, drawn in code rather than from an image: shapes for the masses, shading
-// from a light at the top left, an outline worked out from where the parts meet, and small
-// stamps for the face. His look is Felterra: Tall Order's: a white coat, black ears and crown
-// with a white blaze between them, a saddle low down his flanks, a black tail, the patch by his
-// mouth he's named for, green eyes, and his red collar with white dots and a bell.
+// Tompel, drawn in code rather than from an image: shapes for the masses, fur where their edges
+// break into tufts, shading from a light at the top left, an outline worked out from where the
+// parts meet, and small stamps for the face. His look is the real cat's, as in Felterra: Tall
+// Order: a semi-longhair with a white face, chest ruff and socks; black ears joined by a thin
+// black band over a wide white forehead, the black reaching down round the outside of his left
+// eye; a black saddle low down his flanks with a white streak; a black plume of a tail; the spot
+// by his mouth he's named for, and a smudge on his nose; pale yellow-green eyes; pale, furry
+// inner ears; and his red collar, dotted white, with a red bell on a silver ring.
 //
 // Every pose is drawn from scratch by `draw`, which is fast enough to run once per new pose; the
 // page keeps what it has drawn.
@@ -29,30 +32,20 @@ export const COLORS = {
   pink: [254, 191, 202],
   pinkDeep: [222, 140, 158],
   blush: [255, 210, 218],
-  eye: [190, 230, 120],
-  eyeLight: [222, 246, 170],
-  eyeDark: [56, 90, 38],
+  eye: [208, 214, 120],
+  eyeLight: [236, 238, 170],
+  eyeDark: [128, 140, 60],
   pupil: [30, 34, 26],
   red: [
     [130, 34, 36],
     [176, 50, 46],
     [214, 84, 72],
   ],
-  brass: [
-    [160, 112, 44],
-    [214, 170, 70],
-    [250, 222, 140],
-  ],
   whisker: [236, 236, 242],
-  keyboard: [
-    [44, 44, 48],
-    [64, 64, 70],
-    [86, 86, 94],
-  ],
-  key: [
-    [96, 96, 106],
-    [128, 128, 140],
-    [168, 168, 180],
+  dust: [
+    [168, 160, 166],
+    [206, 200, 204],
+    [236, 232, 234],
   ],
   accent: [
     [222, 140, 158],
@@ -61,8 +54,11 @@ export const COLORS = {
   ],
 } as const satisfies Record<string, Color | Shades>;
 
-/** A paw resting on the keys, pressing one, lifted ready, or up at his face washing it. */
-export type PawState = "rest" | "down" | "up" | "face";
+/**
+ * A paw resting on the ground, lifted a little (kneading), raised high (about to stomp), slammed
+ * down (squashed flat), or up at his face washing it.
+ */
+export type PawState = "rest" | "lift" | "up" | "down" | "face";
 
 export interface Pose {
   leftPaw: PawState;
@@ -76,6 +72,8 @@ export interface Pose {
   mouth: "closed" | "open" | "tongue";
   /** How far his head has dropped, in pixels. */
   head: number;
+  /** Shaking with effort, one pixel left or right; the page moves the picture, so it's not drawn. */
+  shake: number;
 }
 
 export const RESTING: Pose = {
@@ -87,6 +85,7 @@ export const RESTING: Pose = {
   tail: 0,
   mouth: "closed",
   head: 0,
+  shake: 0,
 };
 
 /** A short name for a pose, the same for two poses that look the same. */
@@ -146,6 +145,59 @@ const capsule =
     return (x + 0.5 - ax - along * dx) ** 2 + (y + 0.5 - ay - along * dy) ** 2 <= radius * radius;
   };
 
+/** 0 between tufts, rising to 1 at each tuft's tip, `count` tufts round a full turn. */
+function tuft(angle: number, count: number) {
+  const turn = (((angle / (2 * Math.PI)) * count) % 1 + 1) % 1;
+  return 1 - Math.abs(2 * turn - 1);
+}
+
+/** A steady pseudo-random number from 0 to 1 for each whole `seed`, so tufts differ but never flicker. */
+function hash(seed: number) {
+  const value = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
+  return value - Math.floor(value);
+}
+
+/**
+ * An ellipse whose edge rounds into soft scallops of fur, like the edge of a cloud, where `furry`
+ * says so (by angle: 0 is the viewer's right, a quarter turn is straight down). `depth` is how far
+ * a scallop reaches, as a share of the radius; they vary a little, the same on both sides.
+ */
+function fluffy(
+  centerX: number,
+  centerY: number,
+  radiusX: number,
+  radiusY: number,
+  count: number,
+  depth: number,
+  furry: (angle: number) => boolean = () => true,
+): Mask {
+  return (x, y) => {
+    const dx = (x + 0.5 - centerX) / radiusX;
+    const dy = (y + 0.5 - centerY) / radiusY;
+    const angle = Math.atan2(dy, dx);
+    if (!furry(angle)) return Math.hypot(dx, dy) <= 1;
+    // Measured from straight down on either side, so the tufts mirror.
+    const mirrored = Math.atan2(Math.abs(dx), dy);
+    const turn = (mirrored / (2 * Math.PI)) * count;
+    const length = 0.8 + 0.2 * hash(Math.floor(turn) + count * 7);
+    const across = 2 * (((turn % 1) + 1) % 1) - 1;
+    const reach = 1 - depth + depth * length * Math.sqrt(1 - across * across);
+    return Math.hypot(dx, dy) <= reach;
+  };
+}
+
+/** Shading broken into clumps, so the boundary between light and shadow reads as fur. */
+function furShade(shade: Shader, centerX: number, centerY: number, count: number): Shader {
+  return (x, y) => {
+    const angle = Math.atan2(y + 0.5 - centerY, x + 0.5 - centerX);
+    const level = shade(x, y);
+    const clump = tuft(angle, count);
+    if (level === 1 && clump > 0.85 && (x + y) % 3 === 0) return 2;
+    if (level === 2 && clump < 0.12) return 1;
+    return level;
+  };
+}
+
 interface Part {
   name: string;
 }
@@ -174,50 +226,108 @@ export function draw(pose: Pose = RESTING, only?: readonly string[]): Uint8Clamp
   };
   const drop = pose.head;
 
-  // His tail: behind everything, curling up on the viewer's right.
+  // His tail: a black plume behind everything, curling up on the viewer's right.
   const sway = pose.tail;
   const tail: [number, number, number][] = [];
-  for (let step = 0; step <= 50; step++) {
-    const t = step / 50;
+  for (let step = 0; step <= 60; step++) {
+    const t = step / 60;
     const u = 1 - t;
     const points = [
-      [64, 66],
-      [90, 64],
-      [86 + sway * 4, 36],
-      [78 + sway * 7, 24 - Math.abs(sway) * 2],
+      [62, 72],
+      [92, 74],
+      [90 + sway * 4, 40],
+      [78 + sway * 8, 22 - Math.abs(sway) * 2],
     ];
     const along = (axis: 0 | 1) =>
       u ** 3 * points[0][axis] + 3 * u * u * t * points[1][axis] + 3 * u * t * t * points[2][axis] + t ** 3 * points[3][axis];
-    tail.push([along(0), along(1), 3.6 - t]);
+    const bush = 3.6 + 3.4 * Math.sin(Math.PI * Math.min(1, t * 1.15));
+    tail.push([along(0), along(1), bush * (0.94 + 0.14 * tuft(t * 2 * Math.PI, 7))]);
   }
+  const nearestOnTail = (x: number, y: number) => {
+    let nearest = tail[0];
+    let best = Infinity;
+    for (const point of tail) {
+      const distance = (x + 0.5 - point[0]) ** 2 + (y + 0.5 - point[1]) ** 2;
+      if (distance < best) [best, nearest] = [distance, point];
+    }
+    return { point: nearest, distance: Math.sqrt(best) };
+  };
   add(
     "tail",
-    (x, y) => tail.some(([px, py, radius]) => (x + 0.5 - px) ** 2 + (y + 0.5 - py) ** 2 <= radius * radius),
     (x, y) => {
-      let nearest = tail[0];
-      let best = Infinity;
-      for (const point of tail) {
-        const distance = (x + 0.5 - point[0]) ** 2 + (y + 0.5 - point[1]) ** 2;
-        if (distance < best) [best, nearest] = [distance, point];
-      }
-      const across = x + 0.5 - nearest[0];
-      return COLORS.black[across < -1 ? 2 : across > 1.2 ? 0 : 1];
+      const { point, distance } = nearestOnTail(x, y);
+      return distance <= point[2];
+    },
+    (x, y) => {
+      const { point } = nearestOnTail(x, y);
+      const across = x + 0.5 - point[0];
+      const streak = (x * 3 + y * 5) % 13 === 0;
+      return COLORS.black[across < -2 || streak ? 2 : across > 2.5 ? 0 : 1];
     },
   );
 
-  const headMask: Mask = (x, y) => ellipse(48, 31 + drop, 22, 15)(x, y) || ellipse(48, 36 + drop, 24.5, 9.5)(x, y);
+  // A round head, and big soft cheek ruffs out to the sides.
+  const headMask: Mask = (x, y) =>
+    ellipse(48, 31 + drop, 21.5, 15)(x, y) ||
+    fluffy(48, 37 + drop, 28.5, 12, 12, 0.26, (angle) => Math.abs(Math.sin(angle)) < 0.9 || angle > 0)(x, y);
 
-  // His body: a white chest, black flanks and haunches low down, shaded under his chin.
-  const bodyShade = sphereShade(48, 58, 25, 18, 0.05);
-  add("body", ellipse(48, 60, 25, 17), (x, y) => {
+  // His body, sitting: black flanks and haunches low down, a white front.
+  const bodyShade = furShade(sphereShade(48, 60, 28, 19, 0.05), 48, 60, 18);
+  add("body", fluffy(48, 61, 28, 17.5, 16, 0.14, (angle) => angle < 1.2 || angle > Math.PI - 1.2), (x, y) => {
     const fromMiddle = Math.abs(x + 0.5 - 48);
-    const black = fromMiddle > 13 + (y - 50) * 0.15 && y > 49;
-    const underChin = headMask(x, y - 2) || headMask(x, y - 1);
-    return (black ? COLORS.black : COLORS.white)[underChin ? 0 : bodyShade(x, y)];
+    const black = fromMiddle > 13 + (y - 50) * 0.2 && y > 50;
+    // The white streak across his right flank.
+    if (black && x < 36 && Math.abs(y - (56 + (36 - x) * 0.5)) < 0.9) return COLORS.white[1];
+    return (black ? COLORS.black : COLORS.white)[bodyShade(x, y)];
   });
+  // His hind feet, white socks peeking out either side.
+  for (const side of [-1, 1]) {
+    const footShade = sphereShade(48 + side * 19, 74, 5, 4, 0.1);
+    add("hind feet", ellipse(48 + side * 19.5, 76, 5, 3), (x, y) => COLORS.white[footShade(x, y)]);
+  }
 
-  // His collar and bell, between his chest and his chin.
-  const collarTop = (x: number) => 47 + drop + 1.6 * (1 - ((x + 0.5 - 48) / 11) ** 2);
+  // His front legs and paws: down to the ground, or raised, or slammed flat, or up at his face.
+  // A paw on the ground stands behind his ruff, which hides all but his socks; a raised one
+  // comes out in front of it.
+  const paws: [-1 | 1, PawState][] = [
+    [-1, pose.leftPaw],
+    [1, pose.rightPaw],
+  ];
+  const pawFeet: { x: number; y: number; state: PawState }[] = [];
+  const pawParts: { name: string; raised: boolean; mask: Mask; paint: (x: number, y: number) => Color }[] = [];
+  for (const [side, state] of paws) {
+    const reach = { rest: 7.5, lift: 7.5, up: 10, down: 8, face: 8 }[state];
+    const footX = 48 + side * reach;
+    const footY = { rest: 75, lift: 70.5, up: 61, down: 76, face: 45 + drop }[state];
+    const shoulderY = 55 + drop;
+    const arm = capsule(48 + side * 7, shoulderY, footX, footY + (state === "face" ? 1.5 : -1.5), 3.9);
+    const foot = state === "down" ? ellipse(footX, footY, 5.6, 2.6) : ellipse(footX, footY, 4.6, 3.2);
+    const shade = sphereShade(footX, footY - (state === "face" ? 0 : 3), 7, 7, 0.12);
+    pawFeet.push({ x: footX, y: footY, state });
+    pawParts.push({
+      name: side < 0 ? "left paw" : "right paw",
+      raised: state === "up" || state === "face",
+      mask: (x, y) => arm(x, y) || foot(x, y),
+      paint: (x, y) => COLORS.white[shade(x, y)],
+    });
+  }
+  for (const paw of pawParts) if (!paw.raised) add(paw.name, paw.mask, paw.paint);
+
+  // His ruff: a big mane of white fur spilling down his chest in three overlapping layers, each
+  // scalloped along its bottom edge and edged in its own shadow, the top one in front.
+  for (const [top, radiusX, count] of [
+    [62, 16, 8],
+    [56.5, 18, 10],
+    [51, 19.5, 12],
+  ] as const) {
+    const layerShade = furShade(sphereShade(48, top - 3 + drop, radiusX, 11, 0.1), 48, top + drop, count);
+    add("ruff", fluffy(48, top + drop, radiusX, 7.5, count, 0.3, (angle) => angle > 0.15 && angle < Math.PI - 0.15), (x, y) =>
+      COLORS.white[headMask(x, y - 2) || headMask(x, y - 1) ? 0 : layerShade(x, y)],
+    );
+  }
+
+  // His collar and bell, just under his chin.
+  const collarTop = (x: number) => 46 + drop + 1.6 * (1 - ((x + 0.5 - 48) / 11) ** 2);
   add(
     "collar",
     (x, y) => Math.abs(x + 0.5 - 48) < 11 && y >= collarTop(x) && y < collarTop(x) + 3,
@@ -227,14 +337,15 @@ export function draw(pose: Pose = RESTING, only?: readonly string[]): Uint8Clamp
       return COLORS.red[row === 0 ? 2 : row === 2 ? 0 : 1];
     },
   );
+  // His bell, red like the collar, on a little silver ring.
   const bellTop = 51 + drop;
   const bellShade = sphereShade(48, bellTop + 1.5, 2.6, 2.6);
-  add("bell", ellipse(48, bellTop + 1.5, 2.6, 2.6), (x, y) =>
-    y === bellTop + 2 && (x === 47 || x === 48) ? COLORS.brass[0] : COLORS.brass[bellShade(x, y)],
+  add("bell", (x, y) => ellipse(48, bellTop + 1.5, 2.6, 2.6)(x, y) || ((x === 47 || x === 48) && y === bellTop - 1), (x, y) =>
+    y === bellTop - 1 ? COLORS.white[0] : y === bellTop + 2 && (x === 47 || x === 48) ? COLORS.red[0] : COLORS.red[bellShade(x, y)],
   );
 
-  // His head: wide and round, with cheek fluff, and his ears.
-  const headShade = sphereShade(48, 31 + drop, 23, 16, 0.08);
+  // His head: wide and round, with big tufted cheeks, and his ears.
+  const headShade = furShade(sphereShade(48, 31 + drop, 23, 16, 0.08), 48, 34 + drop, 22);
   const ear = (side: -1 | 1) => {
     const flat = pose.ears === "flat";
     const twitch = pose.ears === "twitch" && side > 0;
@@ -243,67 +354,41 @@ export function draw(pose: Pose = RESTING, only?: readonly string[]): Uint8Clamp
     return {
       outer: triangle(48 + side * 6, 19 + drop, tipX, tipY, 48 + side * 21, 26 + drop),
       inner: triangle(48 + side * 9, 20 + drop, tipX - side * 0.8, tipY + 3.2, 48 + side * 18.5, 25 + drop),
+      // Long white fur growing out of each ear, toward its middle.
+      tuftAt: (x: number, y: number) => {
+        const along = (y - tipY) / (24 + drop - tipY);
+        const middle = tipX + (48 + side * 13 - tipX) * along;
+        return along > 0.45 && Math.abs(x + 0.5 - middle) < 0.8 + along * 0.6 && (x + y) % 2 === 0;
+      },
     };
   };
   const ears = [ear(-1), ear(1)];
-  const capBottom = (x: number) => 22 + drop + Math.abs(x + 0.5 - 48) * 0.42;
-  const blaze: Mask = (x, y) => Math.abs(x + 0.5 - 48) < 1.5 + (y - 14 - drop) * 0.32 && y > 15 + drop;
-  const patch = ellipse(54.5, 42 + drop, 2.0, 1.4);
+  // A thin black band joining his ears, over a wide white forehead; on his left (the viewer's
+  // right) the black comes down round the outside of his eye, on his right only to its corner.
+  const capBottom = (x: number) => 21.5 + drop + ((x + 0.5 - 48) / 21) ** 2 * 7;
+  const blaze: Mask = (x, y) => Math.abs(x + 0.5 - 48) < (y - 18 - drop) * 1.1;
+  const sides: Mask = (x, y) => ellipse(64, 26 + drop, 6, 8.5)(x, y) || ellipse(31.5, 24.5 + drop, 4.5, 5)(x, y);
+  const patch: Mask = (x, y) => (x === 53 || x === 54) && (y === 41 + drop || y === 42 + drop);
   add(
     "ears",
     (x, y) => ears.some((each) => each.outer(x, y)),
     (x, y) => {
-      if (ears.some((each) => each.inner(x, y))) return y < 18 + drop ? COLORS.pinkDeep : COLORS.pink;
+      if (ears.some((each) => each.inner(x, y))) {
+        // Pale and furry inside, only a little pink deep at the base.
+        if (ears.some((each) => each.tuftAt(x, y))) return COLORS.white[2];
+        return y > 22 + drop ? COLORS.pink : COLORS.white[0];
+      }
       return COLORS.black[x < 48 ? 2 : 1];
     },
   );
   add("head", headMask, (x, y) => {
-    const black = (y < capBottom(x) && !blaze(x, y)) || patch(x, y);
+    const black = (y < capBottom(x) && !blaze(x, y)) || sides(x, y) || patch(x, y);
     return (black ? COLORS.black : COLORS.white)[headShade(x, y)];
   });
 
-  // His keyboard: graphite, with one pink key; a key goes down under a paw pressing it.
-  const keyboardTop = 65;
-  const keyboardBottom = 76;
-  const keyboardLeft = (y: number) => 24 - (y - keyboardTop) * 0.55;
-  const keyboardRight = (y: number) => 72 + (y - keyboardTop) * 0.55;
-  const paws: [-1 | 1, PawState][] = [
-    [-1, pose.leftPaw],
-    [1, pose.rightPaw],
-  ];
-  add(
-    "keyboard",
-    (x, y) => y >= keyboardTop && y <= keyboardBottom && x + 0.5 >= keyboardLeft(y) && x + 0.5 <= keyboardRight(y),
-    (x, y) => {
-      const row = Math.floor((y - keyboardTop - 1) / 3);
-      const within = (y - keyboardTop - 1) % 3;
-      if (y === keyboardTop) return COLORS.keyboard[2];
-      if (y >= keyboardBottom - 1 || row > 2) return COLORS.keyboard[y === keyboardBottom ? 0 : 1];
-      const left = keyboardLeft(y) + 1.6;
-      const span = keyboardRight(y) - 1.6 - left;
-      const position = ((x + 0.5 - left) / span) * 17;
-      const column = Math.floor(position);
-      if (x + 0.5 < left || x + 0.5 > left + span || position - column > 0.74) return COLORS.keyboard[1];
-      const key = row === 0 && column === 16 ? COLORS.accent : COLORS.key;
-      const pressed =
-        row <= 1 && paws.some(([side, state]) => state === "down" && Math.abs(x + 0.5 - (48 + side * 12.5)) < 4.5);
-      if (within === 2) return COLORS.keyboard[0];
-      if (pressed) return key[0];
-      return key[within === 0 ? 2 : 1];
-    },
-  );
-
-  // His front legs and paws, from his chest to the keys, or up to his face.
-  const pawFeet: { x: number; y: number; state: PawState }[] = [];
-  for (const [side, state] of paws) {
-    const footX = 48 + side * (state === "up" ? 13.5 : state === "face" ? 8 : 12.5);
-    const footY = state === "up" ? 57 : state === "face" ? 45 + drop : state === "down" ? 67 : 66;
-    const arm = capsule(48 + side * 8.5, 53 + drop, footX, footY - (state === "face" ? -1.5 : 1.5), 4.2);
-    const foot = ellipse(footX, footY, 5.2, 3.4);
-    const shade = sphereShade(footX, footY - (state === "face" ? 0 : 3), 7, 7, 0.12);
-    pawFeet.push({ x: footX, y: footY, state });
-    add(side < 0 ? "left paw" : "right paw", (x, y) => arm(x, y) || foot(x, y), (x, y) => COLORS.white[shade(x, y)]);
-  }
+  // A raised paw stands out from his chest with a full outline.
+  const raised = pawParts.filter((paw) => paw.raised).map((paw) => paw.name);
+  for (const paw of pawParts) if (paw.raised) add(paw.name, paw.mask, paw.paint);
 
   // The outline: every edge of a part against nothing, or against a part behind it.
   const at = (x: number, y: number) => (x < 0 || y < 0 || x >= WIDTH || y >= HEIGHT ? -1 : owner[y * WIDTH + x]);
@@ -316,6 +401,11 @@ export function draw(pose: Pose = RESTING, only?: readonly string[]): Uint8Clamp
       let painted = color[index];
       if (mine >= 0) {
         const name = parts[mine].name;
+        const own = painted;
+        // The dark outline wherever this part meets nothing or a part behind it, except that
+        // white fur over white fur is edged in its own shadow, so his ruff and resting legs read
+        // as fur on his chest rather than cut-outs. Nothing beats an edge against empty space.
+        let edge = "none" as "none" | "soft" | "hard";
         for (const [dx, dy] of [
           [1, 0],
           [-1, 0],
@@ -326,9 +416,13 @@ export function draw(pose: Pose = RESTING, only?: readonly string[]): Uint8Clamp
           if (other === mine || other > mine) continue;
           const otherName = other >= 0 ? parts[other].name : "";
           if (together[name] && together[name] === together[otherName]) continue;
-          painted = COLORS.outline;
-          break;
+          const neighbor = other >= 0 ? color[(y + dy) * WIDTH + x + dx] : null;
+          const whiteOnWhite = COLORS.white.includes(own as never) && COLORS.white.includes(neighbor as never);
+          const tucked = name === "ruff" || (name.endsWith("paw") && !raised.includes(name));
+          const soft = whiteOnWhite && tucked && otherName !== "head";
+          edge = soft && edge !== "hard" ? "soft" : "hard";
         }
+        if (edge !== "none") painted = edge === "soft" ? COLORS.white[0] : COLORS.outline;
       }
       if (painted) out.set([...painted, 255], index * 4);
     }
@@ -340,7 +434,7 @@ export function draw(pose: Pose = RESTING, only?: readonly string[]): Uint8Clamp
   // Toes.
   for (const foot of pawFeet) {
     if (foot.state === "face" || (only && !only.some((name) => name.endsWith("paw")))) continue;
-    const bottom = Math.round(foot.y + 2);
+    const bottom = Math.round(foot.y + (foot.state === "down" ? 2.6 : 3.2) - 2);
     for (const dx of [-2, 1]) {
       set(Math.round(foot.x + dx), bottom, COLORS.white[0]);
       set(Math.round(foot.x + dx), bottom + 1, COLORS.outline);
@@ -359,7 +453,7 @@ export function draw(pose: Pose = RESTING, only?: readonly string[]): Uint8Clamp
       for (const [dx, dy] of curve) set(eyeLeft + 1 + dx, eyeTop + 4 + dy, COLORS.outline);
       continue;
     }
-    // Round, 7 by 8: a big pupil that follows his look, and a glint that stays where the light is.
+    // Round, 7 by 8: a pupil that follows his look, and a glint that stays where the light is.
     const shape = ["..kkk..", ".kgggk.", "kgggggk", "kgggggk", "kgggggk", "kgggggk", ".kgggk.", "..kkk.."];
     for (let row = 0; row < 8; row++) {
       for (let column = 0; column < 7; column++) {
@@ -368,14 +462,16 @@ export function draw(pose: Pose = RESTING, only?: readonly string[]): Uint8Clamp
         let painted: Color = cell === "k" ? COLORS.outline : row >= 5 ? COLORS.eyeLight : row <= 1 ? COLORS.eyeDark : COLORS.eye;
         const pupilColumn = column - 2 - lookX;
         const pupilRow = row - 2 - lookY;
-        const inPupil = pupilColumn >= 0 && pupilColumn <= 2 && pupilRow >= 0 && pupilRow <= 3;
-        if (cell === "g" && inPupil && !(pupilRow === 3 && pupilColumn !== 1)) painted = COLORS.pupil;
+        // A smaller, rounded pupil, so the pale iris shows all round it as in the real cat.
+        const inPupil = pupilColumn >= 0 && pupilColumn <= 2 && pupilRow >= 1 && pupilRow <= 4;
+        const corner = (pupilRow === 1 || pupilRow === 4) && pupilColumn !== 1;
+        if (cell === "g" && inPupil && !corner) painted = COLORS.pupil;
         if (pose.eyes === "half" && row <= 3) painted = row === 3 ? COLORS.outline : COLORS.white[1];
         set(eyeLeft + column, eyeTop + row, painted);
       }
     }
     if (pose.eyes !== "half") {
-      set(eyeLeft + 2 + lookX, eyeTop + 2 + lookY, COLORS.white[2]);
+      set(eyeLeft + 2 + lookX, eyeTop + 4 + lookY, COLORS.white[2]);
       set(eyeLeft + 4, eyeTop + 5, COLORS.white[2]);
     }
   }
@@ -390,6 +486,8 @@ export function draw(pose: Pose = RESTING, only?: readonly string[]): Uint8Clamp
   pair(0, noseTop, COLORS.pink);
   pair(1, noseTop, COLORS.pink);
   pair(0, noseTop + 1, COLORS.pinkDeep);
+  // The smudge on his nose, on his right.
+  set(46, noseTop, COLORS.black[0]);
   if (pose.mouth === "open") {
     for (const offset of [0, 1]) pair(offset, noseTop + 2, COLORS.outline);
     pair(2, noseTop + 3, COLORS.outline);

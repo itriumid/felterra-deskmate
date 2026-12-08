@@ -11,14 +11,14 @@ mkdirSync(output, { recursive: true });
 
 const poses = [
   {},
-  { leftPaw: "down", rightPaw: "up", look: [0, 1] },
-  { leftPaw: "up", rightPaw: "down", look: [0, 1] },
+  { leftPaw: "rest", rightPaw: "lift", eyes: "happy" },
+  { leftPaw: "down", rightPaw: "up", look: [0, 1], head: 1 },
+  { leftPaw: "up", rightPaw: "down", ears: "flat", mouth: "open", head: 1 },
   { look: [1, -1], ears: "twitch", tail: -0.8 },
   { eyes: "happy", mouth: "open", tail: 0.5 },
   { leftPaw: "face", eyes: "closed", mouth: "tongue" },
-  { eyes: "half", head: 1, tail: 0.3 },
-  { eyes: "closed", head: 3, ears: "flat", tail: 0.6 },
   { eyes: "closed", mouth: "open", ears: "flat", head: 1 },
+  { eyes: "closed", head: 3, ears: "flat", tail: 0.6 },
 ].map((pose) => ({ ...RESTING, ...pose }));
 
 const columns = 3;

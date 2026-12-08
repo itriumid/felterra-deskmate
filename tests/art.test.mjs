@@ -11,12 +11,12 @@ const palette = new Set(
     .map((color) => color.join(",")),
 );
 
-const PAWS = ["rest", "down", "up", "face"];
+const PAWS = ["rest", "lift", "up", "down", "face"];
 const poses = [];
 for (const leftPaw of PAWS) {
   for (const eyes of ["open", "half", "closed", "happy"]) {
     for (const mouth of ["closed", "open", "tongue"]) {
-      poses.push({ ...RESTING, leftPaw, rightPaw: PAWS[(PAWS.indexOf(leftPaw) + 1) % 4], eyes, mouth });
+      poses.push({ ...RESTING, leftPaw, rightPaw: PAWS[(PAWS.indexOf(leftPaw) + 1) % PAWS.length], eyes, mouth });
     }
   }
 }
