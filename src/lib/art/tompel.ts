@@ -3,9 +3,9 @@
 // parts meet, and small stamps for the face. His look is the real cat's, as in Felterra: Tall
 // Order: a semi-longhair with a white face, chest ruff and socks; black ears joined by a thin
 // black band over a wide white forehead, the black reaching down round the outside of his left
-// eye; a black saddle low down his flanks with a white streak; a black plume of a tail; the spot
-// by his mouth he's named for, and a smudge on his nose; pale yellow-green eyes; pale, furry
-// inner ears; and his red collar, dotted white, with a red bell on a silver ring.
+// eye; black over his back, sides and haunches, with a white streak; a black plume of a tail;
+// the spot by his mouth he's named for, and a smudge on his nose; pale yellow-green eyes; pale,
+// furry inner ears; and his red collar, dotted white, with a red bell on a silver ring.
 //
 // Every pose is drawn from scratch by `draw`, which is fast enough to run once per new pose; the
 // page keeps what it has drawn.
@@ -292,24 +292,42 @@ export function draw(pose: Pose = RESTING, only?: readonly string[]): Uint8Clamp
     ellipse(48, 31 + drop, 21.5, 15)(x, y) ||
     fluffy(48, 37 + drop, 28.5, 12, 12, 0.26, (angle) => Math.abs(Math.sin(angle)) < 0.9 || angle > 0)(x, y);
 
-  // His body, sitting: black flanks and haunches low down, a white front.
-  const bodyShade = furShade(sphereShade(48, 60, 24, 19, 0.05), 48, 60, 16);
-  add("body", fluffy(48, 61, 24, 17.5, 14, 0.14, (angle) => angle < 1.2 || angle > Math.PI - 1.2), (x, y) => {
+  // His bib: white fur hanging from under his chin to the middle of his chest, its bottom edge in
+  // soft scallops. Its mask comes first, as it casts a shadow on his belly.
+  const bibMask = fluffy(48, 51 + drop, 14.5, 11.5, 14, 0.2, (angle) => angle > 0.3 && angle < Math.PI - 0.3);
+
+  // His body, sitting: pear-shaped, slim at the chest and wide at the bottom, black over his back
+  // and sides with a white belly down the front.
+  const bodyShade = furShade(sphereShade(48, 62, 21, 17, 0.05), 48, 62, 16);
+  const bodyMask: Mask = (x, y) =>
+    fluffy(48, 57, 15.5, 11, 12, 0.12, (angle) => Math.abs(Math.cos(angle)) > 0.5)(x, y) ||
+    fluffy(48, 69, 21, 10, 14, 0.12, (angle) => angle < 0.9 || angle > Math.PI - 0.9)(x, y);
+  add("body", bodyMask, (x, y) => {
     const fromMiddle = Math.abs(x + 0.5 - 48);
-    const black = fromMiddle > 12 + (y - 50) * 0.2 && y > 50;
+    const black = fromMiddle > 7 + Math.max(0, y - 52) * 0.3;
     // The white streak across his right flank.
-    if (black && x < 36 && Math.abs(y - (56 + (36 - x) * 0.5)) < 0.9) return COLORS.white[1];
+    if (black && x < 38 && Math.abs(y - (57 + (38 - x) * 0.45)) < 0.9) return COLORS.white[1];
+    // The bib's shadow on his belly.
+    if (!black && !bibMask(x, y) && (bibMask(x, y - 1) || bibMask(x, y - 2))) return COLORS.white[0];
     return (black ? COLORS.black : COLORS.white)[bodyShade(x, y)];
   });
-  // His hind feet, white socks peeking out either side.
+  // His haunches: big rounded black thighs low on either side, each with a white sock of a hind
+  // paw tucked in front of it.
   for (const side of [-1, 1]) {
-    const footShade = sphereShade(48 + side * 19, 74, 5, 4, 0.1);
-    add("hind feet", ellipse(48 + side * 19.5, 76, 5, 3), (x, y) => COLORS.white[footShade(x, y)]);
+    const centerX = 48 + side * 14.5;
+    const thighShade = furShade(sphereShade(centerX, 70, 10, 8, 0.05), centerX, 70, 10);
+    add("haunches", fluffy(centerX, 71, 9.5, 7.5, 10, 0.12, (angle) => angle < 0), (x, y) =>
+      COLORS.black[thighShade(x, y)],
+    );
+  }
+  for (const side of [-1, 1]) {
+    const footShade = sphereShade(48 + side * 17, 75, 5, 4, 0.1);
+    add("hind feet", ellipse(48 + side * 17.5, 76.5, 4.8, 2.8), (x, y) => COLORS.white[footShade(x, y)]);
   }
 
   // His front legs and paws: down to the ground, or raised, or slammed flat, or up at his face.
-  // A paw on the ground stands in front of his ruff, edged softly up the leg; a raised one comes
-  // out in front of his head as well.
+  // A paw on the ground comes down from under his bib, edged softly up the leg; a raised one comes
+  // out in front of his bib and head as well.
   const paws: [-1 | 1, PawState][] = [
     [-1, pose.leftPaw],
     [1, pose.rightPaw],
@@ -323,12 +341,12 @@ export function draw(pose: Pose = RESTING, only?: readonly string[]): Uint8Clamp
     paint: (x: number, y: number) => Color;
   }[] = [];
   for (const [side, state] of paws) {
-    const reach = { rest: 7.5, lift: 7.5, up: 10, down: 8, face: 8 }[state];
+    const reach = { rest: 5.5, lift: 5.5, up: 10, down: 6, face: 8 }[state];
     const footX = 48 + side * reach;
     const footY = { rest: 75, lift: 70.5, up: 61, down: 76, face: 45 + drop }[state];
     const shoulderY = 55 + drop;
-    const arm = capsule(48 + side * 7, shoulderY, footX, footY + (state === "face" ? 1.5 : -1.5), 3.9);
-    const foot = state === "down" ? ellipse(footX, footY, 5.6, 2.6) : ellipse(footX, footY, 5, 3.2);
+    const arm = capsule(48 + side * 6, shoulderY, footX, footY + (state === "face" ? 1.5 : -1.5), 3.9);
+    const foot = state === "down" ? ellipse(footX, footY, 4.8, 2.6) : ellipse(footX, footY, 4.4, 3.2);
     const shade = sphereShade(footX, footY - (state === "face" ? 0 : 3), 7, 7, 0.12);
     pawFeet.push({ x: footX, y: footY, state });
     pawParts.push({
@@ -341,24 +359,13 @@ export function draw(pose: Pose = RESTING, only?: readonly string[]): Uint8Clamp
         state !== "face" && foot(x, y) && !foot(x, y - 1) && arm(x, y - 1) ? COLORS.white[0] : COLORS.white[shade(x, y)],
     });
   }
-  // His ruff: one long bib of white fur hanging down his chest, its rounded bottom edge in soft
-  // scallops, with shadowed strands fanning out downward as long fur does.
-  const ruffShade = furShade(sphereShade(48, 50 + drop, 20, 18, 0.12), 48, 50 + drop, 12);
-  const strand = (x: number, y: number) => {
-    const below = y - 50 - drop;
-    if (below < 3) return false;
-    const fanned = Math.abs(x + 0.5 - 48) / (1 + below / 20);
-    const line = Math.round(fanned / 4.5);
-    if (line === 0) return false;
-    return Math.abs(fanned - line * 4.5) < 0.5 && below > 3 + hash(line) * 6;
-  };
-  add("ruff", fluffy(48, 51 + drop, 19.5, 17, 18, 0.16, (angle) => angle > 0.2 && angle < Math.PI - 0.2), (x, y) => {
-    if (headMask(x, y - 2) || headMask(x, y - 1)) return COLORS.white[0];
-    const level = ruffShade(x, y);
-    return COLORS.white[strand(x, y) && level > 0 ? ((level - 1) as 0 | 1) : level];
-  });
-  // His front legs come down in front of his ruff, as a sitting cat's do.
+  // His front legs come down from under his bib, as a sitting cat's do.
   for (const paw of pawParts) if (!paw.raised) add(paw.name, paw.mask, paw.paint);
+  const bibShade = furShade(sphereShade(48, 50 + drop, 15, 12, 0.12), 48, 50 + drop, 12);
+  add("ruff", bibMask, (x, y) => {
+    if (headMask(x, y - 2) || headMask(x, y - 1)) return COLORS.white[0];
+    return COLORS.white[bibShade(x, y)];
+  });
 
   // His collar and bell, just under his chin.
   const collarTop = (x: number) => 46 + drop + 1.6 * (1 - ((x + 0.5 - 48) / 11) ** 2);
@@ -456,10 +463,13 @@ export function draw(pose: Pose = RESTING, only?: readonly string[]): Uint8Clamp
           // would vanish into his white chest.
           const paw = pawParts.find((part) => part.name === name);
           const tucked = name === "ruff" || (paw !== undefined && !paw.raised && !paw.foot(x, y));
-          const soft = whiteOnWhite && tucked && otherName !== "head";
+          // His haunches grow out of his black sides, so black on black is edged in shadow too.
+          const blackOnBlack = COLORS.black.includes(own as never) && COLORS.black.includes(neighbor as never);
+          const soft = (whiteOnWhite && tucked && otherName !== "head") || (blackOnBlack && name === "haunches");
           edge = soft && edge !== "hard" ? "soft" : "hard";
         }
-        if (edge !== "none") painted = edge === "soft" ? COLORS.white[0] : COLORS.outline;
+        const shadow = COLORS.black.includes(own as never) ? COLORS.black[0] : COLORS.white[0];
+        if (edge !== "none") painted = edge === "soft" ? shadow : COLORS.outline;
       }
       if (painted) out.set([...painted, 255], index * 4);
     }
