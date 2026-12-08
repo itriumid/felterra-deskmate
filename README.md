@@ -25,6 +25,15 @@ to check.
 On [itch.io](https://itrium.itch.io/felterra-deskmate), or from this repository's
 [releases](https://github.com/itriumid/felterra-deskmate/releases), for macOS, Windows and Linux.
 
+Deskmate isn't signed by Apple or Microsoft, so both warn you the first time:
+
+- **macOS** says it can't check Felterra Deskmate for malware. Press Done, then open System
+  Settings, go to Privacy & Security, and press Open Anyway next to Felterra Deskmate.
+- **Windows** SmartScreen says it protected your PC. Press More info, then Run anyway.
+
+The code is all [here](https://github.com/itriumid/felterra-deskmate), and every release is built
+from it by GitHub Actions, in the open.
+
 ### Letting him see you type
 
 - **macOS** asks for Input Monitoring the first time. Switch on Felterra Deskmate there, and he
