@@ -151,7 +151,7 @@
     </section>
   {/if}
 
-  <section aria-labelledby="look-heading">
+  <section aria-labelledby="look-heading" class="look">
     <h2 id="look-heading">This window's look</h2>
     <ThemeSwitcher {theme} />
     <PalettePicker {theme} />
@@ -212,6 +212,11 @@
   section {
     display: grid;
     gap: var(--space-2);
+  }
+
+  /* The theme switcher sizes itself to its options; a grid item would stretch it across. */
+  .look {
+    justify-items: start;
   }
 
   .card {
