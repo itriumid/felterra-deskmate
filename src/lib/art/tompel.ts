@@ -294,17 +294,17 @@ export function draw(pose: Pose = RESTING, only?: readonly string[]): Uint8Clamp
 
   // His bib: white fur hanging from under his chin to the middle of his chest, its bottom edge in
   // soft scallops. Its mask comes first, as it casts a shadow on his belly.
-  const bibMask = fluffy(48, 51 + drop, 14.5, 11.5, 14, 0.2, (angle) => angle > 0.3 && angle < Math.PI - 0.3);
+  const bibMask = fluffy(48, 51 + drop, 16.5, 12, 14, 0.2, (angle) => angle > 0.3 && angle < Math.PI - 0.3);
 
   // His body, sitting: pear-shaped, slim at the chest and wide at the bottom, black over his back
   // and sides with a white belly down the front.
-  const bodyShade = furShade(sphereShade(48, 62, 21, 17, 0.05), 48, 62, 16);
+  const bodyShade = furShade(sphereShade(48, 62, 24, 17, 0.05), 48, 62, 16);
   const bodyMask: Mask = (x, y) =>
-    fluffy(48, 57, 15.5, 11, 12, 0.12, (angle) => Math.abs(Math.cos(angle)) > 0.5)(x, y) ||
-    fluffy(48, 69, 21, 10, 14, 0.12, (angle) => angle < 0.9 || angle > Math.PI - 0.9)(x, y);
+    fluffy(48, 57, 18.5, 11.5, 12, 0.12, (angle) => Math.abs(Math.cos(angle)) > 0.5)(x, y) ||
+    fluffy(48, 69, 24, 10, 14, 0.12, (angle) => angle < 0.9 || angle > Math.PI - 0.9)(x, y);
   add("body", bodyMask, (x, y) => {
     const fromMiddle = Math.abs(x + 0.5 - 48);
-    const black = fromMiddle > 7 + Math.max(0, y - 52) * 0.3;
+    const black = fromMiddle > 8 + Math.max(0, y - 52) * 0.3;
     // The white streak across his right flank.
     if (black && x < 38 && Math.abs(y - (57 + (38 - x) * 0.45)) < 0.9) return COLORS.white[1];
     // The bib's shadow on his belly.
@@ -314,15 +314,15 @@ export function draw(pose: Pose = RESTING, only?: readonly string[]): Uint8Clamp
   // His haunches: big rounded black thighs low on either side, each with a white sock of a hind
   // paw tucked in front of it.
   for (const side of [-1, 1]) {
-    const centerX = 48 + side * 14.5;
-    const thighShade = furShade(sphereShade(centerX, 70, 10, 8, 0.05), centerX, 70, 10);
-    add("haunches", fluffy(centerX, 71, 9.5, 7.5, 10, 0.12, (angle) => angle < 0), (x, y) =>
+    const centerX = 48 + side * 15.5;
+    const thighShade = furShade(sphereShade(centerX, 70, 11, 8, 0.05), centerX, 70, 10);
+    add("haunches", fluffy(centerX, 71, 11, 7.5, 10, 0.12, (angle) => angle < 0), (x, y) =>
       COLORS.black[thighShade(x, y)],
     );
   }
   for (const side of [-1, 1]) {
-    const footShade = sphereShade(48 + side * 17, 75, 5, 4, 0.1);
-    add("hind feet", ellipse(48 + side * 17.5, 76.5, 4.8, 2.8), (x, y) => COLORS.white[footShade(x, y)]);
+    const footShade = sphereShade(48 + side * 19, 75, 5, 4, 0.1);
+    add("hind feet", ellipse(48 + side * 19.5, 76.5, 5, 2.8), (x, y) => COLORS.white[footShade(x, y)]);
   }
 
   // His front legs and paws: down to the ground, or raised, or slammed flat, or up at his face.
@@ -341,7 +341,7 @@ export function draw(pose: Pose = RESTING, only?: readonly string[]): Uint8Clamp
     paint: (x: number, y: number) => Color;
   }[] = [];
   for (const [side, state] of paws) {
-    const reach = { rest: 5.5, lift: 5.5, up: 10, down: 6, face: 8 }[state];
+    const reach = { rest: 6, lift: 6, up: 10, down: 6.5, face: 8 }[state];
     const footX = 48 + side * reach;
     const footY = { rest: 75, lift: 70.5, up: 61, down: 76, face: 45 + drop }[state];
     const shoulderY = 55 + drop;
@@ -361,7 +361,7 @@ export function draw(pose: Pose = RESTING, only?: readonly string[]): Uint8Clamp
   }
   // His front legs come down from under his bib, as a sitting cat's do.
   for (const paw of pawParts) if (!paw.raised) add(paw.name, paw.mask, paw.paint);
-  const bibShade = furShade(sphereShade(48, 50 + drop, 15, 12, 0.12), 48, 50 + drop, 12);
+  const bibShade = furShade(sphereShade(48, 50 + drop, 17, 12, 0.12), 48, 50 + drop, 12);
   add("ruff", bibMask, (x, y) => {
     if (headMask(x, y - 2) || headMask(x, y - 1)) return COLORS.white[0];
     return COLORS.white[bibShade(x, y)];
