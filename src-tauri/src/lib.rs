@@ -1,0 +1,44 @@
+mod desk;
+mod input;
+mod links;
+mod settings;
+
+use tauri::{Manager, RunEvent, WindowEvent};
+
+pub fn run() {
+    tauri::Builder::default()
+        .manage(settings::Store::default())
+        .setup(|app| {
+            let handle = app.handle().clone();
+            *app.state::<settings::Store>().0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) =
+                settings::load(&handle);
+            desk::create_tray(app)?;
+            desk::place_pet(&handle);
+            if let Some(pet) = app.get_webview_window("pet") {
+                let moved = handle.clone();
+                pet.on_window_event(move |event| {
+                    if let WindowEvent::Moved(position) = event {
+                        settings::remember_position(&moved, position.x, position.y);
+                    }
+                });
+            }
+            input::start(handle);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            settings::get_settings,
+            settings::set_settings,
+            input::input_status,
+            input::request_input_access,
+            links::open_link,
+            desk::open_settings,
+        ])
+        .build(tauri::generate_context!())
+        .expect("couldn't start Deskmate")
+        .run(|app, event| match event {
+            // Closing the settings window leaves Tompel at his desk; only Quit ends the app.
+            RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
+            RunEvent::Exit => settings::save(app),
+            _ => {}
+        });
+}
