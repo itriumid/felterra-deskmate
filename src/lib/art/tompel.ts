@@ -308,32 +308,39 @@ export function draw(pose: Pose = RESTING, only?: readonly string[]): Uint8Clamp
   }
 
   // His front legs and paws: down to the ground, or raised, or slammed flat, or up at his face.
-  // A paw on the ground stands behind his ruff, which hides all but his socks; a raised one
-  // comes out in front of it.
+  // A paw on the ground stands in front of his ruff, edged softly up the leg; a raised one comes
+  // out in front of his head as well.
   const paws: [-1 | 1, PawState][] = [
     [-1, pose.leftPaw],
     [1, pose.rightPaw],
   ];
   const pawFeet: { x: number; y: number; state: PawState }[] = [];
-  const pawParts: { name: string; raised: boolean; mask: Mask; paint: (x: number, y: number) => Color }[] = [];
+  const pawParts: {
+    name: string;
+    raised: boolean;
+    foot: Mask;
+    mask: Mask;
+    paint: (x: number, y: number) => Color;
+  }[] = [];
   for (const [side, state] of paws) {
     const reach = { rest: 7.5, lift: 7.5, up: 10, down: 8, face: 8 }[state];
     const footX = 48 + side * reach;
     const footY = { rest: 75, lift: 70.5, up: 61, down: 76, face: 45 + drop }[state];
     const shoulderY = 55 + drop;
     const arm = capsule(48 + side * 7, shoulderY, footX, footY + (state === "face" ? 1.5 : -1.5), 3.9);
-    const foot = state === "down" ? ellipse(footX, footY, 5.6, 2.6) : ellipse(footX, footY, 4.6, 3.2);
+    const foot = state === "down" ? ellipse(footX, footY, 5.6, 2.6) : ellipse(footX, footY, 5, 3.2);
     const shade = sphereShade(footX, footY - (state === "face" ? 0 : 3), 7, 7, 0.12);
     pawFeet.push({ x: footX, y: footY, state });
     pawParts.push({
       name: side < 0 ? "left paw" : "right paw",
       raised: state === "up" || state === "face",
+      foot,
       mask: (x, y) => arm(x, y) || foot(x, y),
-      paint: (x, y) => COLORS.white[shade(x, y)],
+      // A shadowed crease where the leg meets the paw, so the paw reads as a paw.
+      paint: (x, y) =>
+        state !== "face" && foot(x, y) && !foot(x, y - 1) && arm(x, y - 1) ? COLORS.white[0] : COLORS.white[shade(x, y)],
     });
   }
-  for (const paw of pawParts) if (!paw.raised) add(paw.name, paw.mask, paw.paint);
-
   // His ruff: one long bib of white fur hanging down his chest, its rounded bottom edge in soft
   // scallops, with shadowed strands fanning out downward as long fur does.
   const ruffShade = furShade(sphereShade(48, 50 + drop, 20, 18, 0.12), 48, 50 + drop, 12);
@@ -350,6 +357,8 @@ export function draw(pose: Pose = RESTING, only?: readonly string[]): Uint8Clamp
     const level = ruffShade(x, y);
     return COLORS.white[strand(x, y) && level > 0 ? ((level - 1) as 0 | 1) : level];
   });
+  // His front legs come down in front of his ruff, as a sitting cat's do.
+  for (const paw of pawParts) if (!paw.raised) add(paw.name, paw.mask, paw.paint);
 
   // His collar and bell, just under his chin.
   const collarTop = (x: number) => 46 + drop + 1.6 * (1 - ((x + 0.5 - 48) / 11) ** 2);
@@ -443,7 +452,10 @@ export function draw(pose: Pose = RESTING, only?: readonly string[]): Uint8Clamp
           if (together[name] && together[name] === together[otherName]) continue;
           const neighbor = other >= 0 ? color[(y + dy) * WIDTH + x + dx] : null;
           const whiteOnWhite = COLORS.white.includes(own as never) && COLORS.white.includes(neighbor as never);
-          const tucked = name === "ruff" || (name.endsWith("paw") && !raised.includes(name));
+          // A resting leg tucks under his ruff, but the paw at its end keeps its outline, or it
+          // would vanish into his white chest.
+          const paw = pawParts.find((part) => part.name === name);
+          const tucked = name === "ruff" || (paw !== undefined && !paw.raised && !paw.foot(x, y));
           const soft = whiteOnWhite && tucked && otherName !== "head";
           edge = soft && edge !== "hard" ? "soft" : "hard";
         }
