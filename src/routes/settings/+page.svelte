@@ -70,6 +70,10 @@
         </p>
         <p>Switch on Felterra Deskmate under Input Monitoring, and Tompel will notice the next key you press.</p>
         <button class="primary" onclick={askForAccess}>Open Input Monitoring</button>
+        <p class="muted">
+          Not in the list? Press + under the list, choose Felterra Deskmate from Applications, then quit Tompel
+          from the tray and open him again.
+        </p>
       {:else if system === "linux"}
         <p>
           Linux lets only the <code>input</code> group read the keyboard. Join it, then log out and back in:
