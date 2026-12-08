@@ -133,7 +133,8 @@ jobs:
           status=0
           for pattern in $INSTALLERS; do
             if compgen -G "$pattern" > /dev/null; then
-              ls -ld $pattern
+              # One per line, quoted: the product name has a space in it.
+              compgen -G "$pattern" | while read -r installer; do ls -ld "$installer"; done
             else
               echo "::error::No installer matches $pattern"
               status=1
