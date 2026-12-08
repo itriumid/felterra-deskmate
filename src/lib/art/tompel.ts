@@ -226,43 +226,64 @@ export function draw(pose: Pose = RESTING, only?: readonly string[]): Uint8Clamp
   };
   const drop = pose.head;
 
-  // His tail: a black plume behind everything, curling up on the viewer's right.
+  // His tail: a black plume behind everything, like a feather duster: thin where it leaves his
+  // body, filling out along its length to a full, rounded tip, its edge in soft scallops that
+  // alternate side to side, with lighter strands running along it. It curls up on the viewer's
+  // right.
   const sway = pose.tail;
-  const tail: [number, number, number][] = [];
+  const tail: { x: number; y: number; radius: number; t: number; dx: number; dy: number }[] = [];
+  const points = [
+    [60, 73],
+    [88, 77],
+    [93 + sway * 3, 46],
+    [80 + sway * 8, 30 - Math.abs(sway) * 2],
+  ];
+  const bezier = (t: number, axis: 0 | 1) => {
+    const u = 1 - t;
+    return u ** 3 * points[0][axis] + 3 * u * u * t * points[1][axis] + 3 * u * t * t * points[2][axis] + t ** 3 * points[3][axis];
+  };
   for (let step = 0; step <= 60; step++) {
     const t = step / 60;
-    const u = 1 - t;
-    const points = [
-      [62, 72],
-      [92, 74],
-      [90 + sway * 4, 40],
-      [78 + sway * 8, 22 - Math.abs(sway) * 2],
-    ];
-    const along = (axis: 0 | 1) =>
-      u ** 3 * points[0][axis] + 3 * u * u * t * points[1][axis] + 3 * u * t * t * points[2][axis] + t ** 3 * points[3][axis];
-    const bush = 3.6 + 3.4 * Math.sin(Math.PI * Math.min(1, t * 1.15));
-    tail.push([along(0), along(1), bush * (0.94 + 0.14 * tuft(t * 2 * Math.PI, 7))]);
+    const full = 2 + 6 * Math.sin((Math.PI / 2) * Math.min(1, t / 0.8)) ** 2;
+    const radius = full * (t > 0.88 ? 1 - (t - 0.88) * 1.2 : 1);
+    const [x, y] = [bezier(t, 0), bezier(t, 1)];
+    const [ahead, behind] = [Math.min(1, t + 0.02), Math.max(0, t - 0.02)];
+    const [dx, dy] = [bezier(ahead, 0) - bezier(behind, 0), bezier(ahead, 1) - bezier(behind, 1)];
+    const length = Math.hypot(dx, dy) || 1;
+    tail.push({ x, y, radius, t, dx: dx / length, dy: dy / length });
   }
   const nearestOnTail = (x: number, y: number) => {
     let nearest = tail[0];
     let best = Infinity;
     for (const point of tail) {
-      const distance = (x + 0.5 - point[0]) ** 2 + (y + 0.5 - point[1]) ** 2;
+      const distance = (x + 0.5 - point.x) ** 2 + (y + 0.5 - point.y) ** 2;
       if (distance < best) [best, nearest] = [distance, point];
     }
-    return { point: nearest, distance: Math.sqrt(best) };
+    const [offsetX, offsetY] = [x + 0.5 - nearest.x, y + 0.5 - nearest.y];
+    const side = nearest.dx * offsetY - nearest.dy * offsetX > 0 ? 1 : -1;
+    return { point: nearest, distance: Math.sqrt(best), side, offsetX, offsetY };
+  };
+  // Tufts swept back toward the tip: each grows along the tail and ends in a soft point.
+  const tailReach = (point: (typeof tail)[number], side: number) => {
+    const phase = (point.t * 9 + (side > 0 ? 0.5 : 0)) % 1;
+    return point.radius * (0.78 + 0.3 * phase ** 1.8);
   };
   add(
     "tail",
     (x, y) => {
-      const { point, distance } = nearestOnTail(x, y);
-      return distance <= point[2];
+      const { point, distance, side } = nearestOnTail(x, y);
+      return distance <= tailReach(point, side);
     },
     (x, y) => {
-      const { point } = nearestOnTail(x, y);
-      const across = x + 0.5 - point[0];
-      const streak = (x * 3 + y * 5) % 13 === 0;
-      return COLORS.black[across < -2 || streak ? 2 : across > 2.5 ? 0 : 1];
+      const { point, distance, side, offsetX, offsetY } = nearestOnTail(x, y);
+      const outward = distance > 0.01 ? (-0.6 * offsetX - 0.75 * offsetY) / distance : 0;
+      const share = distance / point.radius;
+      let level: 0 | 1 | 2 = outward > 0.3 && share > 0.35 ? 2 : outward < -0.4 && share > 0.5 ? 0 : 1;
+      // Strands: long light lines running along the plume, broken where one tuft meets the next.
+      const across = side * share;
+      const onStrand = [-0.55, 0.05, 0.5].some((line) => Math.abs(across - line) < 0.13);
+      if (level === 1 && onStrand && (point.t * 9 + (across > 0 ? 0.3 : 0.8)) % 1 < 0.7 && point.t > 0.2) level = 2;
+      return COLORS.black[level];
     },
   );
 
@@ -272,10 +293,10 @@ export function draw(pose: Pose = RESTING, only?: readonly string[]): Uint8Clamp
     fluffy(48, 37 + drop, 28.5, 12, 12, 0.26, (angle) => Math.abs(Math.sin(angle)) < 0.9 || angle > 0)(x, y);
 
   // His body, sitting: black flanks and haunches low down, a white front.
-  const bodyShade = furShade(sphereShade(48, 60, 28, 19, 0.05), 48, 60, 18);
-  add("body", fluffy(48, 61, 28, 17.5, 16, 0.14, (angle) => angle < 1.2 || angle > Math.PI - 1.2), (x, y) => {
+  const bodyShade = furShade(sphereShade(48, 60, 24, 19, 0.05), 48, 60, 16);
+  add("body", fluffy(48, 61, 24, 17.5, 14, 0.14, (angle) => angle < 1.2 || angle > Math.PI - 1.2), (x, y) => {
     const fromMiddle = Math.abs(x + 0.5 - 48);
-    const black = fromMiddle > 13 + (y - 50) * 0.2 && y > 50;
+    const black = fromMiddle > 12 + (y - 50) * 0.2 && y > 50;
     // The white streak across his right flank.
     if (black && x < 36 && Math.abs(y - (56 + (36 - x) * 0.5)) < 0.9) return COLORS.white[1];
     return (black ? COLORS.black : COLORS.white)[bodyShade(x, y)];
@@ -313,18 +334,22 @@ export function draw(pose: Pose = RESTING, only?: readonly string[]): Uint8Clamp
   }
   for (const paw of pawParts) if (!paw.raised) add(paw.name, paw.mask, paw.paint);
 
-  // His ruff: a big mane of white fur spilling down his chest in three overlapping layers, each
-  // scalloped along its bottom edge and edged in its own shadow, the top one in front.
-  for (const [top, radiusX, count] of [
-    [62, 16, 8],
-    [56.5, 18, 10],
-    [51, 19.5, 12],
-  ] as const) {
-    const layerShade = furShade(sphereShade(48, top - 3 + drop, radiusX, 11, 0.1), 48, top + drop, count);
-    add("ruff", fluffy(48, top + drop, radiusX, 7.5, count, 0.3, (angle) => angle > 0.15 && angle < Math.PI - 0.15), (x, y) =>
-      COLORS.white[headMask(x, y - 2) || headMask(x, y - 1) ? 0 : layerShade(x, y)],
-    );
-  }
+  // His ruff: one long bib of white fur hanging down his chest, its rounded bottom edge in soft
+  // scallops, with shadowed strands fanning out downward as long fur does.
+  const ruffShade = furShade(sphereShade(48, 50 + drop, 20, 18, 0.12), 48, 50 + drop, 12);
+  const strand = (x: number, y: number) => {
+    const below = y - 50 - drop;
+    if (below < 3) return false;
+    const fanned = Math.abs(x + 0.5 - 48) / (1 + below / 20);
+    const line = Math.round(fanned / 4.5);
+    if (line === 0) return false;
+    return Math.abs(fanned - line * 4.5) < 0.5 && below > 3 + hash(line) * 6;
+  };
+  add("ruff", fluffy(48, 51 + drop, 19.5, 17, 18, 0.16, (angle) => angle > 0.2 && angle < Math.PI - 0.2), (x, y) => {
+    if (headMask(x, y - 2) || headMask(x, y - 1)) return COLORS.white[0];
+    const level = ruffShade(x, y);
+    return COLORS.white[strand(x, y) && level > 0 ? ((level - 1) as 0 | 1) : level];
+  });
 
   // His collar and bell, just under his chin.
   const collarTop = (x: number) => 46 + drop + 1.6 * (1 - ((x + 0.5 - 48) / 11) ** 2);
