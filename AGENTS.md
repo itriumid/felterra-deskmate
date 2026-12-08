@@ -81,9 +81,10 @@ conventions above.
 ## This repository
 
 Felterra: Deskmate, a desktop companion: Tompel, from Felterra: Tall Order, sits on top of the
-other windows at a little keyboard, types when the user types, and keeps timers and break
-reminders. Tauri 2 with a SvelteKit (static adapter, TypeScript) frontend, and a Rust backend.
-Free, open source, and private by design: `PRIVACY.md` is a promise, and the code has to keep it.
+other windows, stomps his paws along when the user types (harder the faster they go), and keeps
+timers and break reminders. Tauri 2 with a SvelteKit (static adapter, TypeScript) frontend, and
+a Rust backend. Free, open source, and private by design: `PRIVACY.md` is a promise, and the code
+has to keep it.
 
 - **The input listener sees only *that* a key or button went down.** `src-tauri/src/input/` is
   the only code that touches the keyboard or mouse, one file per system, calling each system's

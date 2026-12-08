@@ -3,8 +3,9 @@
 ![Tompel at his desk, in his poses: typing, looking about, washing, yawning, asleep](art/poses.png)
 
 Tompel, from [Felterra: Tall Order](https://itrium.itch.io/felterra-tall-order), keeps you
-company at your desk. He sits on top of your other windows at a little keyboard of his own. When
-you type, he types along, and when you click, his ears twitch. When you stop, he finds things to
+company at your desk. He sits on top of your other windows, and when you type, he stomps along:
+he kneads when you type slowly, stomps at an ordinary pace, and goes into a frenzy when you're
+flying. When you click, his ears twitch. When you stop, he finds things to
 do: he looks about, washes his face, yawns, and after a few quiet minutes he dozes off until you
 come back. Pet him by clicking him, and drag him anywhere.
 

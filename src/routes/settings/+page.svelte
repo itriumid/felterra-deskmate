@@ -54,7 +54,7 @@
     <img src="/icon.png" alt="" width="48" height="48" />
     <div>
       <h1>Felterra: Deskmate</h1>
-      <p class="muted">Tompel keeps you company. He types when you type, and finds things to do when you don't.</p>
+      <p class="muted">Tompel keeps you company. He stomps along when you type, and finds things to do when you don't.</p>
     </div>
   </header>
 
@@ -111,7 +111,7 @@
       <h2 id="notice-heading">Tompel notices</h2>
       <label class="check">
         <input type="checkbox" checked={settings.reactToTyping} onchange={(event) => change({ reactToTyping: event.currentTarget.checked })} />
-        When you type, and types along
+        When you type, and stomps along
       </label>
       <label class="check">
         <input type="checkbox" checked={settings.reactToClicks} onchange={(event) => change({ reactToClicks: event.currentTarget.checked })} />
