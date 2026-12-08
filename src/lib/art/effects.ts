@@ -7,7 +7,7 @@ import { EFFECT_LIFETIME, type Effect, type EffectKind } from "../behavior.ts";
 
 type Color = readonly [number, number, number];
 
-const STAMPS: Record<Exclude<EffectKind, "tap">, { rows: string[]; fill: Record<string, Color> }> = {
+const STAMPS: Record<EffectKind, { rows: string[]; fill: Record<string, Color> }> = {
   z: {
     rows: ["wwww", "..w.", ".w..", "w...", "wwww"],
     fill: { w: COLORS.white[2] },
@@ -19,6 +19,10 @@ const STAMPS: Record<Exclude<EffectKind, "tap">, { rows: string[]; fill: Record<
   note: {
     rows: ["..ww.", "..w.w", "..w..", "..w..", "www..", "www.."],
     fill: { w: COLORS.white[2] },
+  },
+  dust: {
+    rows: [".ll.", "lddl", "dddd"],
+    fill: { l: COLORS.dust[2], d: COLORS.dust[1] },
   },
 };
 
@@ -49,18 +53,26 @@ function build(rows: string[], fill: Record<string, Color>): Stamp {
 
 const built = Object.fromEntries(
   Object.entries(STAMPS).map(([kind, stamp]) => [kind, build(stamp.rows, stamp.fill)]),
-) as Record<Exclude<EffectKind, "tap">, Stamp>;
+) as Record<EffectKind, Stamp>;
 
 /** Draws every effect still running onto a canvas of Tompel's pixels. */
 export function drawEffects(context: CanvasRenderingContext2D, effects: Effect[], now: number) {
   for (const effect of effects) {
     const age = (now - effect.from) / EFFECT_LIFETIME[effect.kind];
     if (age < 0 || age >= 1) continue;
-    if (effect.kind === "tap") {
-      context.fillStyle = `rgb(${COLORS.white[2].join(" ")})`;
-      const spread = age < 0.5 ? 2 : 3;
-      for (const [dx, dy] of [[-spread, -1], [0, -spread], [spread, -1]]) {
-        context.fillRect(Math.round(effect.x + dx), Math.round(effect.y + dy), 1, 1);
+    if (effect.kind === "dust") {
+      // A puff either side of the paw, blown outward, with a burst of lines above in a frenzy.
+      const stamp = built.dust;
+      const size = effect.big ? 2 : 1;
+      const spread = Math.round(4 + age * (effect.big ? 10 : 6));
+      const top = Math.round(effect.y - stamp.height * size - age * 2);
+      blit(context, stamp, Math.round(effect.x - spread - stamp.width * size), top, size);
+      blit(context, stamp, Math.round(effect.x + spread), top, size);
+      if (effect.big && age < 0.6) {
+        context.fillStyle = `rgb(${COLORS.white[2].join(" ")})`;
+        for (const [dx, dy] of [[-6, -10], [0, -13], [6, -10]]) {
+          context.fillRect(Math.round(effect.x + dx), Math.round(effect.y + dy), 1, 3);
+        }
       }
       continue;
     }

@@ -9,22 +9,56 @@ function seeded(seed = 7) {
   return () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 }
 
-test("typing alternates paws, each pressing a key", () => {
+/** Types `count` keys starting at `from`, evenly at `perSecond`, and returns when the last went down. */
+function type(tompel, from, count, perSecond) {
+  let time = from;
+  for (let i = 0; i < count; i++) {
+    time = from + (i * SECOND) / perSecond;
+    tompel.key(time);
+  }
+  return time;
+}
+
+test("slow typing kneads, contentedly", () => {
   const tompel = new Deskmate(0, seeded());
-  tompel.key(1000);
-  const first = tompel.pose(1010);
-  tompel.key(1200);
-  const second = tompel.pose(1210);
-  assert.deepEqual([first.leftPaw, first.rightPaw], ["down", "up"]);
-  assert.deepEqual([second.leftPaw, second.rightPaw], ["up", "down"]);
-  assert.deepEqual(first.look, [0, 1], "he watches the keys");
+  const last = type(tompel, 1000, 2, 1.5);
+  assert.equal(tompel.typingStyle(last), "knead");
+  const pose = tompel.pose(last + 10);
+  assert.deepEqual([pose.leftPaw, pose.rightPaw].sort(), ["lift", "rest"]);
+  assert.equal(pose.eyes, "happy");
+  assert.ok(!tompel.effects.some((effect) => effect.kind === "dust"), "kneading raises no dust");
 });
 
-test("a paw lifts off its key after a moment, and both rest once typing stops", () => {
+test("ordinary typing stomps, paws taking turns, with dust", () => {
   const tompel = new Deskmate(0, seeded());
-  tompel.key(1000);
-  assert.equal(tompel.pose(1300).leftPaw, "rest");
-  const after = tompel.pose(1000 + 2 * SECOND);
+  const last = type(tompel, 1000, 5, 4);
+  assert.equal(tompel.typingStyle(last), "stomp");
+  const first = tompel.pose(last + 10);
+  tompel.key(last + 250);
+  const second = tompel.pose(last + 260);
+  assert.ok(first.leftPaw === "down" || first.rightPaw === "down");
+  assert.notEqual(first.leftPaw, second.leftPaw, "the other paw comes down next");
+  assert.deepEqual(first.look, [0, 1], "he watches his paws");
+  assert.ok(tompel.effects.some((effect) => effect.kind === "dust" && !effect.big));
+});
+
+test("fast typing sends him into a frenzy", () => {
+  const tompel = new Deskmate(0, seeded());
+  const last = type(tompel, 1000, 10, 10);
+  assert.equal(tompel.typingStyle(last), "frenzy");
+  const pose = tompel.pose(last + 10);
+  assert.equal(pose.ears, "flat");
+  assert.equal(pose.mouth, "open");
+  assert.notEqual(pose.shake, 0);
+  assert.ok(tompel.effects.some((effect) => effect.kind === "dust" && effect.big));
+});
+
+test("a paw comes back up after a moment, and both rest once typing stops", () => {
+  const tompel = new Deskmate(0, seeded());
+  const last = type(tompel, 1000, 5, 4);
+  const pose = tompel.pose(last + 200);
+  assert.ok(pose.leftPaw !== "down" && pose.rightPaw !== "down");
+  const after = tompel.pose(last + 2 * SECOND);
   assert.deepEqual([after.leftPaw, after.rightPaw], ["rest", "rest"]);
 });
 

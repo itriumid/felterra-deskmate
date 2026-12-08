@@ -12,8 +12,15 @@ export const MINUTE = 60 * SECOND;
 export const SLEEP_AFTER = 3 * MINUTE;
 /** Typing counts as still going for this long after the last key. */
 const TYPING_LINGERS = 1.2 * SECOND;
-/** A paw stays down on its key this long. */
-const PRESS = 110;
+/**
+ * How hard he goes at it depends on how fast you type, measured over the last second: slowly, he
+ * kneads ("makes biscuits"); at an ordinary pace, he stomps; fast, he's in a frenzy.
+ */
+export type Typing = "knead" | "stomp" | "frenzy";
+const STOMP_FROM = 2.5;
+const FRENZY_FROM = 7;
+/** How long a paw stays down, for each. */
+const PRESS: Record<Typing, number> = { knead: 180, stomp: 120, frenzy: 80 };
 /** How long he sits still after typing stops before finding something else to do. */
 const IDLE_AFTER = 8 * SECOND;
 /** Past this he gets drowsy. */
@@ -29,7 +36,7 @@ const ACTIONS: { name: Action; length: number; weight: number }[] = [
   { name: "stretch-paw", length: 1.4 * SECOND, weight: 1 },
 ];
 
-export type EffectKind = "z" | "heart" | "tap" | "note";
+export type EffectKind = "z" | "heart" | "dust" | "note";
 
 /** Something drawn around him for a moment: a Z while he sleeps, a heart when he's petted. */
 export interface Effect {
@@ -38,18 +45,21 @@ export interface Effect {
   /** Where it starts, in his canvas's pixels. */
   x: number;
   y: number;
+  /** Bigger, for a frenzy. */
+  big?: boolean;
 }
 
 export const EFFECT_LIFETIME: Record<EffectKind, number> = {
   z: 2.4 * SECOND,
   heart: 1.4 * SECOND,
-  tap: 0.25 * SECOND,
+  dust: 0.35 * SECOND,
   note: 1.6 * SECOND,
 };
 
 export class Deskmate {
   private lastActivity: number;
   private lastKey = -Infinity;
+  private recentKeys: number[] = [];
   private pressSide: -1 | 1 = 1;
   private pressUntil = -Infinity;
   private action: { name: Action; from: number; until: number } | null = null;
@@ -96,14 +106,24 @@ export class Deskmate {
     this.nextAction = now + IDLE_AFTER + this.between(2, 8) * SECOND;
   }
 
+  /** How he's typing along, from how many keys went down in the last second. */
+  typingStyle(now: number): Typing {
+    const rate = this.recentKeys.filter((time) => now - time < SECOND).length;
+    return rate >= FRENZY_FROM ? "frenzy" : rate >= STOMP_FROM ? "stomp" : "knead";
+  }
+
   /** A key went down somewhere. */
   key(now: number) {
     this.wake(now);
     this.lastKey = now;
+    this.recentKeys = [...this.recentKeys.filter((time) => now - time < SECOND), now];
+    const style = this.typingStyle(now);
     this.pressSide = this.pressSide === 1 ? -1 : 1;
-    this.pressUntil = now + PRESS;
-    const x = 48 + this.pressSide * 12.5 + this.between(-3, 3);
-    this.effects.push({ kind: "tap", from: now, x, y: 24 + 63 });
+    this.pressUntil = now + PRESS[style];
+    if (style !== "knead") {
+      const x = 48 + this.pressSide * 8;
+      this.effects.push({ kind: "dust", from: now, x, y: 24 + 78, big: style === "frenzy" });
+    }
   }
 
   /** Something was clicked somewhere. */
@@ -147,12 +167,23 @@ export class Deskmate {
     else if (sinceActivity > DROWSY_AFTER) pose.eyes = "half";
 
     if (this.typing(now)) {
-      pose.look = [0, 1];
+      const style = this.typingStyle(now);
       const pressing = now < this.pressUntil;
-      const [pressed, lifted]: [PawState, PawState] = pressing ? ["down", "up"] : ["rest", "up"];
+      let [pressed, lifted]: [PawState, PawState] = pressing ? ["down", "up"] : ["rest", "up"];
+      if (style === "knead") {
+        [pressed, lifted] = ["rest", "lift"];
+        pose.eyes = "happy";
+      } else {
+        pose.look = [0, 1];
+        pose.head = pressing ? 1 : 0;
+      }
+      if (style === "frenzy") {
+        pose.ears = "flat";
+        pose.mouth = "open";
+        pose.shake = pressing ? this.pressSide : 0;
+      }
       if (this.pressSide < 0) [pose.leftPaw, pose.rightPaw] = [pressed, lifted];
       else [pose.leftPaw, pose.rightPaw] = [lifted, pressed];
-      pose.head = pressing ? 1 : 0;
     } else if (now >= this.callingUntil && sinceActivity >= IDLE_AFTER) {
       this.idle(now, pose);
     }
@@ -240,6 +271,6 @@ export class Deskmate {
   /** How soon the picture could change: often while he's moving, rarely while he sleeps. */
   frameDelay(now: number) {
     if (this.asleep(now)) return 250;
-    return this.typing(now) ? 40 : 100;
+    return this.typing(now) ? 30 : 100;
   }
 }

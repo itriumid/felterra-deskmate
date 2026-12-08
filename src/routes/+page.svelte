@@ -57,18 +57,21 @@
 
   let lastKey = "";
   let lastEffects = 0;
+  let lastShake = 0;
   function render(time: number) {
     const pose = deskmate.pose(time);
     if (reducedMotion.matches) pose.tail = 0;
     const key = poseKey(pose);
+    const shake = reducedMotion.matches ? 0 : pose.shake;
     // Nothing moved: leave the picture as it is.
-    if (key === lastKey && deskmate.effects.length === 0 && lastEffects === 0) return;
+    if (key === lastKey && shake === lastShake && deskmate.effects.length === 0 && lastEffects === 0) return;
     lastKey = key;
+    lastShake = shake;
     lastEffects = deskmate.effects.length;
     const context = canvas.getContext("2d");
     if (!context) return;
     context.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-    context.putImageData(frame(key, pose), 0, SPRITE_TOP);
+    context.putImageData(frame(key, pose), shake, SPRITE_TOP);
     if (!reducedMotion.matches) drawEffects(context, deskmate.effects, time);
   }
 
@@ -209,7 +212,7 @@
     class="tompel"
     role="button"
     tabindex="0"
-    aria-label="Tompel, a black and white cat at a little keyboard. Press to pet him, drag to move him, right-click for settings."
+    aria-label="Tompel, a fluffy black and white cat. Press to pet him, drag to move him, right-click for settings."
     onpointerdown={onPointerDown}
     onpointermove={onPointerMove}
     onpointerup={onPointerUp}
