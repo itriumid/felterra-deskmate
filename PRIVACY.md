@@ -29,16 +29,21 @@ left, right, up, down or ahead. The position itself goes nowhere.
 ## What Deskmate keeps
 
 One file, `settings.json`, in the app's configuration folder: Tompel's size, what he reacts to,
-your break reminder, and where you left his window. And the settings window's light or dark
-theme and color palette, which it keeps in its own local storage as `deskmate:theme` and
-`deskmate:palette`.
+your break reminder, whether it starts with your computer, and where you left his
+window. And the settings window's light or dark theme and color palette, which it keeps in its
+own local storage as `deskmate:theme` and `deskmate:palette`.
 
 While it runs, it keeps one more thing so a second copy can tell it's running, and ask it to show
 Tompel instead of starting another: a lock file, `running.lock`, and a socket file,
 `running.sock`, in the app's data folder on macOS and Linux (the socket is removed when it
 quits; the lock file is empty), or a named event, which isn't a file, on Windows. Only
 "someone opened the app again" ever passes through it
-([`single_instance.rs`](src-tauri/src/single_instance.rs)). Nothing else is written anywhere.
+([`single_instance.rs`](src-tauri/src/single_instance.rs)).
+
+If you switch on starting with your computer, it makes one entry for that, and takes it away when
+you switch it off ([`startup.rs`](src-tauri/src/startup.rs)): a `Run` value named Felterra
+Deskmate under your user's registry key on Windows, the app's login item on macOS, and
+`id.itrium.deskmate.desktop` in your autostart folder on Linux. Nothing else is written anywhere.
 
 ## What Deskmate sends
 

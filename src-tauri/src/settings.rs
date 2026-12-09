@@ -17,6 +17,8 @@ pub struct Settings {
     pub follow_cursor: bool,
     /// Minutes of steady work before Tompel suggests a break; 0 means never.
     pub break_reminder_minutes: u32,
+    /// Whether the app starts when the user signs in. Off until it's switched on.
+    pub start_with_computer: bool,
     /// Where his window was last left, in physical pixels.
     pub position: Option<(i32, i32)>,
 }
@@ -29,6 +31,7 @@ impl Default for Settings {
             react_to_clicks: true,
             follow_cursor: true,
             break_reminder_minutes: 50,
+            start_with_computer: false,
             position: None,
         }
     }
@@ -88,7 +91,13 @@ pub fn set_settings(app: AppHandle, settings: Settings) -> Settings {
     let settings = {
         let mut stored = store.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         // The position belongs to the window, not to the settings window's copy.
-        let settings = Settings { position: stored.position, ..settings }.sanitized();
+        let mut settings = Settings { position: stored.position, ..settings }.sanitized();
+        // Only what the system took: if it said no, the switch goes back.
+        if settings.start_with_computer != stored.start_with_computer
+            && crate::startup::set(&app, settings.start_with_computer).is_err()
+        {
+            settings.start_with_computer = stored.start_with_computer;
+        }
         *stored = settings.clone();
         settings
     };

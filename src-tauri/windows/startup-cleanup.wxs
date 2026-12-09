@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The .msi's counterpart to hooks.nsh: uninstalling takes away the "start with your computer"
+  entry the app may have made (src-tauri/src/startup.rs), so nothing is left trying to start an
+  app that's gone. Not when an upgrade removes the old version: the new one keeps the entry.
+
+  Tauri brings a fragment in by a component group it names, so the group is empty and only here
+  to bring in the action beside it. The action runs as the person uninstalling, after the files
+  are gone, and a failure doesn't stop the uninstall: the entry may well not be there.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <ComponentGroup Id="StartupCleanup" />
+    <CustomAction
+      Id="RemoveStartupEntry"
+      Directory="TARGETDIR"
+      Execute="immediate"
+      Return="ignore"
+      ExeCommand="&quot;[SystemFolder]reg.exe&quot; delete &quot;HKCU\Software\Microsoft\Windows\CurrentVersion\Run&quot; /v &quot;Felterra Deskmate&quot; /f" />
+    <InstallExecuteSequence>
+      <Custom Action="RemoveStartupEntry" After="InstallFinalize">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+    </InstallExecuteSequence>
+  </Fragment>
+</Wix>

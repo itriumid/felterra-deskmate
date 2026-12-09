@@ -46,6 +46,16 @@ from it by GitHub Actions, in the open.
 
 Without it he does everything else: looks about, naps, keeps your timers.
 
+### Starting with your computer
+
+Off unless you switch it on in the settings. It makes one entry, with each system's own means: a
+`Run` value named Felterra Deskmate on Windows, the app's login item on macOS, and an autostart
+file on Linux. Opening Deskmate again while it runs brings Tompel back instead of starting a
+second one. Updating or reinstalling keeps the one entry pointing at the app that's there; the
+Windows `.exe` and `.msi` uninstallers remove it, and so does switching the setting off.
+Installed twice, say once from each installer, there's still one entry, for whichever copy last
+started, and one Tompel.
+
 ### Under Wayland
 
 Wayland doesn't let an application keep itself above other windows or say where the cursor is,

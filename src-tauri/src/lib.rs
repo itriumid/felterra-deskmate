@@ -3,6 +3,7 @@ mod input;
 mod links;
 mod settings;
 mod single_instance;
+mod startup;
 
 use tauri::{Manager, RunEvent, WindowEvent};
 
@@ -19,6 +20,7 @@ pub fn run() {
             }
             *app.state::<settings::Store>().0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) =
                 settings::load(&handle);
+            startup::refresh(&handle, settings::current(&handle).start_with_computer);
             desk::create_tray(app)?;
             desk::place_pet(&handle);
             if let Some(pet) = app.get_webview_window("pet") {

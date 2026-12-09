@@ -179,6 +179,18 @@
         <button onclick={() => emitTo("pet", "timer", 0)}>Stop</button>
       </div>
     </section>
+
+    <section aria-labelledby="startup-heading">
+      <h2 id="startup-heading">Starting</h2>
+      <label class="check">
+        <input
+          type="checkbox"
+          checked={settings.startWithComputer}
+          onchange={(event) => change({ startWithComputer: event.currentTarget.checked })}
+        />
+        Start Deskmate when I sign in
+      </label>
+    </section>
   {/if}
 
   <section aria-labelledby="look-heading" class="look">

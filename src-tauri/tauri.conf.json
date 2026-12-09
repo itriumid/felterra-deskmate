@@ -52,7 +52,12 @@
     },
     "windows": {
       "wix": {
-        "upgradeCode": "fca80b9e-6dc4-5932-80ea-cd4518fa803f"
+        "upgradeCode": "fca80b9e-6dc4-5932-80ea-cd4518fa803f",
+        "fragmentPaths": ["windows/startup-cleanup.wxs"],
+        "componentGroupRefs": ["StartupCleanup"]
+      },
+      "nsis": {
+        "installerHooks": "windows/hooks.nsh"
       }
     },
     "publisher": "Itrium",

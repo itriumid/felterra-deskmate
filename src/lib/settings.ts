@@ -8,6 +8,7 @@ export interface Settings {
   reactToClicks: boolean;
   followCursor: boolean;
   breakReminderMinutes: number;
+  startWithComputer: boolean;
   position: [number, number] | null;
 }
 
