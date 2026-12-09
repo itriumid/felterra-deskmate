@@ -204,6 +204,8 @@
     openSettings();
   }}
 >
+  <!-- Read out when he calls, for anyone who can't see his bubble; the countdown stays quiet. -->
+  <p class="announcement" role="status">{bubble && bubble.kind !== "permission" ? bubble.text : ""}</p>
   {#if bubble}
     <button class="bubble" onclick={dismiss} aria-label="{bubble.text} Dismiss">
       {bubble.text}
@@ -238,6 +240,24 @@
     width: 100%;
     height: 100%;
     outline: none;
+    border-radius: 8px;
+  }
+
+  /* Inside his window, which would cut off an outline drawn around it; dark and light, so it
+     shows on any wallpaper. */
+  .tompel:focus-visible {
+    box-shadow:
+      inset 0 0 0 2px #f8f8fa,
+      inset 0 0 0 4px #2b1d1a;
+  }
+
+  .announcement {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   canvas {
