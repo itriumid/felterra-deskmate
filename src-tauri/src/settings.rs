@@ -76,8 +76,21 @@ pub fn save(app: &AppHandle) {
         let _ = std::fs::create_dir_all(folder);
     }
     if let Ok(text) = serde_json::to_string_pretty(&settings) {
-        let _ = std::fs::write(file, text);
+        let _ = write_whole(&file, &text);
     }
+}
+
+/// Writes the file whole or not at all: into another file beside it, then put in its place in one
+/// step. A crash or a power cut partway leaves the old settings, never half of the new ones, which
+/// the app would throw away whole, and the installer might misread (`windows/hooks.nsh`).
+fn write_whole(file: &std::path::Path, text: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    let next = file.with_extension("json.next");
+    let mut writing = std::fs::File::create(&next)?;
+    writing.write_all(text.as_bytes())?;
+    writing.sync_all()?;
+    drop(writing);
+    std::fs::rename(&next, file)
 }
 
 pub fn current(app: &AppHandle) -> Settings {
@@ -131,6 +144,18 @@ mod tests {
         // an upgrade.
         let text = serde_json::to_string_pretty(&Settings { start_with_computer: true, ..Settings::default() }).unwrap();
         assert!(text.lines().any(|line| line.starts_with(r#"  "startWithComputer": true"#)), "{text}");
+    }
+
+    #[test]
+    fn settings_are_written_whole_in_place_of_the_old() {
+        let folder = std::env::temp_dir().join(format!("deskmate-settings-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("settings.json");
+        std::fs::write(&file, "old").unwrap();
+        write_whole(&file, "new").unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "new");
+        assert!(!file.with_extension("json.next").exists());
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]
