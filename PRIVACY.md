@@ -26,22 +26,51 @@ code that sees your input is in those three files and [`mod.rs`](src-tauri/src/i
 awake and you haven't switched this off, the window asks where the cursor is and turns it into
 left, right, up, down or ahead. The position itself goes nowhere.
 
+**Whether your cursor is over him, so clicks beside him go through.** His window is a rectangle,
+and he isn't, so it asks where the cursor is for as long as the app runs, whatever the setting
+above: 25 times a second near his window, 5 times a second farther away. Each answer is checked
+against his picture, to decide whether his window takes the next click, and then dropped. It's
+never kept or sent.
+
 ## What Deskmate keeps
 
 One file, `settings.json`, in the app's configuration folder: Tompel's size, what he reacts to,
-your break reminder, and where you left his window. And the settings window's light or dark
-theme and color palette, which it keeps in its own local storage as `deskmate:theme` and
-`deskmate:palette`. Nothing else is written anywhere.
+your break reminder, whether it starts with your computer and checks for updates, and where you
+left his window. And the settings window's light or dark theme and color palette, which it keeps
+in its own local storage as `deskmate:theme` and `deskmate:palette`.
+
+While it runs, it keeps one more thing so a second copy can tell it's running, and ask it to show
+Tompel instead of starting another: a lock file, `running.lock`, and a socket file,
+`running.sock`, in the app's data folder on macOS and Linux (the socket is removed when it
+quits; the lock file is empty), or a named event, which isn't a file, on Windows. Only
+"someone opened the app again" ever passes through it
+([`single_instance.rs`](src-tauri/src/single_instance.rs)).
+
+If you switch on starting with your computer, it makes one entry for that, and takes it away when
+you switch it off ([`startup.rs`](src-tauri/src/startup.rs)): a `Run` value named Felterra
+Deskmate under your user's registry key on Windows, the app's login item on macOS, and
+`id.itrium.deskmate.desktop` in your autostart folder on Linux. Nothing else is written anywhere.
 
 ## What Deskmate sends
 
-**Nothing. It can't.** It has no networking code and no permission to reach the network: its
-Content Security Policy in [`tauri.conf.json`](src-tauri/tauri.conf.json) allows no address
-outside the app. The links in the settings window open in your own browser, and they're a fixed
-list in [`links.rs`](src-tauri/src/links.rs).
+**Nothing, unless you switch on the update check. Then one question, once a launch.** Its
+Content Security Policy in [`tauri.conf.json`](src-tauri/tauri.conf.json) allows exactly one
+address outside the app, `https://api.github.com`, and that's only used by
+[`updates.ts`](src/lib/updates.ts), which is off until you switch on "Tell me when there's a new
+version" in the settings.
 
-No account, no analytics, no crash reports, no update checks. Updates come from wherever you
-installed it: itch.io, GitHub or Homebrew.
+When it's on, each time Deskmate starts it asks GitHub for the latest release of Deskmate, with
+no cookies and nothing about you or your computer in the question. GitHub sees your internet
+address, as with any request, and the browser engine's usual headers. If the answer names a
+newer version, Tompel says so; the only thing read from the answer is the version number, and
+his link goes to Deskmate's page from the app's fixed list, not anywhere the answer says.
+Nothing is downloaded or installed.
+
+The links in the settings window and Tompel's menu open in your own browser, and they're a
+fixed list in [`links.rs`](src-tauri/src/links.rs).
+
+No account, no analytics, no crash reports. Updates come from wherever you installed it: itch.io,
+GitHub or Homebrew.
 
 ## The permission prompts
 

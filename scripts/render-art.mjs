@@ -1,9 +1,10 @@
-// Draws Tompel out to image files: a sheet of his poses to look over (art/poses.png), and the
-// app icon's source (art/icon.png), which `pnpm tauri icon art/icon.png` turns into every size.
+// Draws Tompel out to image files: sheets of his poses to look over, big (art/poses.png) and small
+// for the taskbar (art/poses-small.png), and the app icon's source (art/icon.png), which
+// `pnpm tauri icon art/icon.png` turns into every size.
 // Run it with `pnpm art`.
 
 import { mkdirSync } from "node:fs";
-import { draw, RESTING, WIDTH, HEIGHT } from "../src/lib/art/tompel.ts";
+import { draw, drawSmall, RESTING, WIDTH, HEIGHT, SMALL_WIDTH, SMALL_HEIGHT } from "../src/lib/art/tompel.ts";
 import { writePng } from "./png.mjs";
 
 const output = new URL("../art/", import.meta.url);
@@ -21,20 +22,25 @@ const poses = [
   { eyes: "closed", head: 3, ears: "flat", tail: 0.6 },
 ].map((pose) => ({ ...RESTING, ...pose }));
 
-const columns = 3;
-const rows = Math.ceil(poses.length / columns);
-const sheetWidth = WIDTH * columns;
-const sheetHeight = HEIGHT * rows;
-const sheet = new Uint8ClampedArray(sheetWidth * sheetHeight * 4);
-poses.forEach((pose, index) => {
-  const image = draw(pose);
-  const left = (index % columns) * WIDTH;
-  const top = Math.floor(index / columns) * HEIGHT;
-  for (let y = 0; y < HEIGHT; y++) {
-    sheet.set(image.subarray(y * WIDTH * 4, (y + 1) * WIDTH * 4), ((top + y) * sheetWidth + left) * 4);
-  }
-});
-writePng(new URL("poses.png", output), sheetWidth, sheetHeight, sheet, 4, [96, 118, 150]);
+/** Lays poses out three to a row, each drawn by `drawPose` at `width` by `height`. */
+function sheetOf(drawPose, width, height) {
+  const columns = 3;
+  const rows = Math.ceil(poses.length / columns);
+  const sheetWidth = width * columns;
+  const sheetHeight = height * rows;
+  const sheet = new Uint8ClampedArray(sheetWidth * sheetHeight * 4);
+  poses.forEach((pose, index) => {
+    const image = drawPose(pose);
+    const left = (index % columns) * width;
+    const top = Math.floor(index / columns) * height;
+    for (let y = 0; y < height; y++) {
+      sheet.set(image.subarray(y * width * 4, (y + 1) * width * 4), ((top + y) * sheetWidth + left) * 4);
+    }
+  });
+  return [sheetWidth, sheetHeight, sheet];
+}
+writePng(new URL("poses.png", output), ...sheetOf(draw, WIDTH, HEIGHT), 4, [96, 118, 150]);
+writePng(new URL("poses-small.png", output), ...sheetOf(drawSmall, SMALL_WIDTH, SMALL_HEIGHT), 8, [96, 118, 150]);
 
 // The icon: his head on a pastel pink tile, 64 of his pixels across, each 16 screen pixels.
 const size = 64;
@@ -58,4 +64,4 @@ for (let y = fromY; y < toY; y++) {
   }
 }
 writePng(new URL("icon.png", output), size, size, icon, 16);
-console.log("Drew art/poses.png and art/icon.png");
+console.log("Drew art/poses.png, art/poses-small.png and art/icon.png");

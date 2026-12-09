@@ -7,7 +7,9 @@ company at your desk. He sits on top of your other windows, and when you type, h
 he kneads when you type slowly, stomps at an ordinary pace, and goes into a frenzy when you're
 flying. When you click, his ears twitch. When you stop, he finds things to
 do: he looks about, washes his face, yawns, and after a few quiet minutes he dozes off until you
-come back. Pet him by clicking him, and drag him anywhere.
+come back. Pet him by clicking him, and drag him anywhere. At the Taskbar size he's drawn
+small enough to sit inside the taskbar, and Sit on the taskbar in his menu puts him there. Right-click him for his menu, which is also where he's put away or quit. Clicks
+anywhere he hasn't drawn go through to whatever's behind him.
 
 He also keeps time for you:
 
@@ -17,13 +19,23 @@ He also keeps time for you:
   suggests getting up. Five minutes away from the keyboard counts as a break.
 
 Free, open source, and private by design: **Deskmate knows *that* you type, never *what***, and it
-has no way to reach the network. [`PRIVACY.md`](PRIVACY.md) says exactly what it sees and where
-to check.
+sends nothing anywhere unless you switch on its update check, which only asks GitHub for the
+latest version. [`PRIVACY.md`](PRIVACY.md) says exactly what it sees and where to check.
 
 ## Download
 
 On [itch.io](https://itrium.itch.io/felterra-deskmate), or from this repository's
 [releases](https://github.com/itriumid/felterra-deskmate/releases), for macOS, Windows and Linux.
+
+Releases after 0.1.0 name their files without the version, so these links always get the newest:
+
+| System | Link |
+| --- | --- |
+| macOS | [FelterraDeskmate_macos_universal.dmg](https://github.com/itriumid/felterra-deskmate/releases/latest/download/FelterraDeskmate_macos_universal.dmg) |
+| Windows | [FelterraDeskmate_windows_x64-setup.exe](https://github.com/itriumid/felterra-deskmate/releases/latest/download/FelterraDeskmate_windows_x64-setup.exe), or [ARM](https://github.com/itriumid/felterra-deskmate/releases/latest/download/FelterraDeskmate_windows_arm64-setup.exe) |
+| Windows, without installing | [FelterraDeskmate_windows_x64-portable.exe](https://github.com/itriumid/felterra-deskmate/releases/latest/download/FelterraDeskmate_windows_x64-portable.exe), or [ARM](https://github.com/itriumid/felterra-deskmate/releases/latest/download/FelterraDeskmate_windows_arm64-portable.exe) |
+| Linux | [FelterraDeskmate_linux_amd64.AppImage](https://github.com/itriumid/felterra-deskmate/releases/latest/download/FelterraDeskmate_linux_amd64.AppImage), [.deb](https://github.com/itriumid/felterra-deskmate/releases/latest/download/FelterraDeskmate_linux_amd64.deb), [.rpm](https://github.com/itriumid/felterra-deskmate/releases/latest/download/FelterraDeskmate_linux_x86_64.rpm) |
+| Linux, ARM | [FelterraDeskmate_linux_aarch64.AppImage](https://github.com/itriumid/felterra-deskmate/releases/latest/download/FelterraDeskmate_linux_aarch64.AppImage), [.deb](https://github.com/itriumid/felterra-deskmate/releases/latest/download/FelterraDeskmate_linux_arm64.deb), [.rpm](https://github.com/itriumid/felterra-deskmate/releases/latest/download/FelterraDeskmate_linux_aarch64.rpm) |
 
 Deskmate isn't signed by Apple or Microsoft, so both warn you the first time:
 
@@ -43,6 +55,18 @@ from it by GitHub Actions, in the open.
   `sudo usermod -aG input $USER`. That works the same under X11 and Wayland.
 
 Without it he does everything else: looks about, naps, keeps your timers.
+
+### Starting with your computer
+
+Off unless you switch it on in the settings. It makes one entry, with each system's own means: a
+`Run` value named Felterra Deskmate on Windows, the app's login item on macOS, and an autostart
+file on Linux. Opening Deskmate again while it runs brings Tompel back instead of starting a
+second one. Updating or reinstalling keeps the one entry pointing at the app that's there; the
+Windows `.exe` and `.msi` uninstallers remove it, and so does switching the setting off.
+Installed twice, say once from each installer, there's still one entry and one Tompel. The entry
+is for whichever copy last started while no other was running. To keep only one of them, quit
+Deskmate, uninstall the other, and then open the one you kept: the `.msi` uninstaller removes the
+entry whichever copy it's for, and opening the copy you kept puts it back.
 
 ### Under Wayland
 

@@ -32,7 +32,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost https://api.github.com; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'"
     },
     "macOSPrivateApi": true
   },
@@ -52,7 +52,12 @@
     },
     "windows": {
       "wix": {
-        "upgradeCode": "fca80b9e-6dc4-5932-80ea-cd4518fa803f"
+        "upgradeCode": "fca80b9e-6dc4-5932-80ea-cd4518fa803f",
+        "fragmentPaths": ["windows/startup-cleanup.wxs"],
+        "componentGroupRefs": ["StartupCleanup"]
+      },
+      "nsis": {
+        "installerHooks": "windows/hooks.nsh"
       }
     },
     "publisher": "Itrium",

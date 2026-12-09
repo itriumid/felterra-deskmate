@@ -10,6 +10,8 @@ pub enum Link {
     Source,
     Privacy,
     TallOrder,
+    /// Deskmate's own page, where every version is.
+    Deskmate,
     /// macOS's Input Monitoring list, where the app is switched on.
     InputMonitoring,
 }
@@ -20,6 +22,7 @@ impl Link {
             Link::Source => "https://github.com/itriumid/felterra-deskmate",
             Link::Privacy => "https://github.com/itriumid/felterra-deskmate/blob/main/PRIVACY.md",
             Link::TallOrder => "https://itrium.itch.io/felterra-tall-order",
+            Link::Deskmate => "https://itrium.itch.io/felterra-deskmate",
             Link::InputMonitoring => "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent",
         }
     }

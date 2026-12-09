@@ -10,6 +10,12 @@ name: Release
 #
 # Run it manually (Actions → Release → Run workflow) for a dry run: it builds the same installers
 # and keeps them as workflow artifacts, without creating a release.
+#
+# The files are attached under names without the version, the same for every release, such as
+# FelterraDeskmate_windows_x64-setup.exe, so a link to
+# https://github.com/itriumid/felterra-deskmate/releases/latest/download/<name> always gets the
+# newest. The names are in the upload step below and checked by the last job; changing one breaks
+# every link to it.
 on:
   push:
     tags: ['v*']
@@ -162,8 +168,8 @@ jobs:
           uploadWorkflowArtifacts: ${{ github.event_name == 'workflow_dispatch' }}
 
       # The bare executable, for running Deskmate without installing it. tauri-action can make it
-      # (uploadPlainBinary), but names it without the version and makes a bare binary for macOS and
-      # Linux too, where it isn't runnable on its own; so it's renamed and uploaded below.
+      # (uploadPlainBinary), but makes a bare binary for macOS and Linux too, where it isn't
+      # runnable on its own; so it's named and uploaded below.
       - name: Check the portable executable was built
         if: matrix.portable
         env:
@@ -179,7 +185,7 @@ jobs:
       # file goes up: only a draft's files are replaced, and a draft can be published at any time,
       # even while a rerun is building. By release ID, like tauri-action: looking a draft up by its
       # tag isn't reliable. A rerun replaces the files its first run uploaded, as GitHub refuses a
-      # second of a name.
+      # second of a name. Each file goes up under its name without the version; see the top.
       - name: Upload to the draft release
         if: needs.prepare.outputs.release-id != ''
         env:
@@ -211,15 +217,36 @@ jobs:
               "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets?name=$encoded&label=$encoded" \
               > /dev/null
           }
+          # The name each of tauri-action's files is attached under. A file this doesn't know fails
+          # the job, rather than going up under a name with the version that no link could follow.
+          release_name() {
+            case "$1" in
+              *_universal.dmg) echo FelterraDeskmate_macos_universal.dmg ;;
+              *_x64_en-US.msi) echo FelterraDeskmate_windows_x64.msi ;;
+              *_x64-setup.exe) echo FelterraDeskmate_windows_x64-setup.exe ;;
+              *_arm64-setup.exe) echo FelterraDeskmate_windows_arm64-setup.exe ;;
+              *_amd64.deb) echo FelterraDeskmate_linux_amd64.deb ;;
+              *_arm64.deb) echo FelterraDeskmate_linux_arm64.deb ;;
+              *.x86_64.rpm) echo FelterraDeskmate_linux_x86_64.rpm ;;
+              *.aarch64.rpm) echo FelterraDeskmate_linux_aarch64.rpm ;;
+              *_amd64.AppImage) echo FelterraDeskmate_linux_amd64.AppImage ;;
+              *_aarch64.AppImage) echo FelterraDeskmate_linux_aarch64.AppImage ;;
+              *) return 1 ;;
+            esac
+          }
           while IFS= read -r file; do
             # Windows paths, from tauri-action, in the form bash takes.
             if command -v cygpath > /dev/null; then file=$(cygpath -u "$file"); fi
             # The .app bundle is a folder; the disk image carries it.
             [ -f "$file" ] || continue
-            upload "$file" "$(basename "$file")"
+            if ! name=$(release_name "$(basename "$file")"); then
+              echo "::error::$(basename "$file") has no name to be attached under; add one to release_name."
+              exit 1
+            fi
+            upload "$file" "$name"
           done < <(jq -r '.[]' <<< "$ARTIFACTS")
           if [ -n "$ARCH" ]; then
-            upload "$BINARY" "Felterra.Deskmate_${TAG#v}_${ARCH}-portable.exe"
+            upload "$BINARY" "FelterraDeskmate_windows_${ARCH}-portable.exe"
           fi
 
   # Every build job passing doesn't prove anything was attached: a job that uploads nothing
@@ -240,19 +267,19 @@ jobs:
           RELEASE_ID: ${{ needs.prepare.outputs.release-id }}
           TAG: ${{ github.ref_name }}
         run: |
-          # Only the files named with this version count.
-          names=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" --paginate --jq '.[].name' \
-            | grep -F "${TAG#v}" || true)
+          # Every file this release's links point to, by the exact name the links use.
+          names=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" --paginate --jq '.[].name')
           echo "$names"
           status=0
-          for pattern in \
-            '_universal\.dmg$' \
-            '_x64_en-US\.msi$' '_x64-setup\.exe$' '_arm64-setup\.exe$' \
-            '_x64-portable\.exe$' '_arm64-portable\.exe$' \
-            '_amd64\.deb$' '\.x86_64\.rpm$' '_amd64\.AppImage$' \
-            '_arm64\.deb$' '\.aarch64\.rpm$' '_aarch64\.AppImage$'; do
-            if ! grep -Eq "$pattern" <<< "$names"; then
-              echo "::error::The release has no file matching $pattern"
+          for name in \
+            FelterraDeskmate_macos_universal.dmg \
+            FelterraDeskmate_windows_x64.msi FelterraDeskmate_windows_x64-setup.exe \
+            FelterraDeskmate_windows_arm64-setup.exe \
+            FelterraDeskmate_windows_x64-portable.exe FelterraDeskmate_windows_arm64-portable.exe \
+            FelterraDeskmate_linux_amd64.deb FelterraDeskmate_linux_x86_64.rpm FelterraDeskmate_linux_amd64.AppImage \
+            FelterraDeskmate_linux_arm64.deb FelterraDeskmate_linux_aarch64.rpm FelterraDeskmate_linux_aarch64.AppImage; do
+            if ! grep -Fxq "$name" <<< "$names"; then
+              echo "::error::The release has no $name"
               status=1
             fi
           done

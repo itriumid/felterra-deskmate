@@ -56,6 +56,9 @@ export const EFFECT_LIFETIME: Record<EffectKind, number> = {
   note: 1.6 * SECOND,
 };
 
+/** How long he waves goodbye before he's put away or the app quits. The backend waits as long. */
+export const WAVE_LENGTH = 1.6 * SECOND;
+
 export class Deskmate {
   private lastActivity: number;
   private lastKey = -Infinity;
@@ -70,6 +73,7 @@ export class Deskmate {
   private startledUntil = -Infinity;
   private twitchUntil = -Infinity;
   private callingUntil = -Infinity;
+  private wavingUntil = -Infinity;
   private nextZ = -Infinity;
   private nextNote = -Infinity;
   private cursorLook: [number, number] = [0, 0];
@@ -146,6 +150,16 @@ export class Deskmate {
     this.nextNote = now;
   }
 
+  /** He's being put away, or the app is quitting: he waves goodbye. */
+  wave(now: number) {
+    this.wake(now);
+    this.wavingUntil = now + WAVE_LENGTH;
+  }
+
+  waving(now: number) {
+    return now < this.wavingUntil;
+  }
+
   /** Where the cursor is from his head, each from -1 to 1; ignored while he types or sleeps. */
   lookAt(direction: [number, number]) {
     this.cursorLook = direction;
@@ -209,6 +223,19 @@ export class Deskmate {
       pose.mouth = "open";
       pose.tail = Math.sin(now / 130) * 0.9;
     }
+    if (now < this.wavingUntil) {
+      // His right paw high, swinging out and back, with the other on the ground.
+      const swing = Math.floor((this.wavingUntil - now) / 220) % 2 === 0;
+      pose.leftPaw = "rest";
+      pose.rightPaw = swing ? "up" : "lift";
+      pose.eyes = "happy";
+      pose.mouth = "open";
+      pose.ears = "up";
+      pose.look = [0, 0];
+      pose.head = 0;
+      pose.shake = 0;
+      pose.tail = Math.sin(now / 160) * 0.9;
+    }
     return pose;
   }
 
@@ -270,6 +297,7 @@ export class Deskmate {
 
   /** How soon the picture could change: often while he's moving, rarely while he sleeps. */
   frameDelay(now: number) {
+    if (this.waving(now)) return 30;
     if (this.asleep(now)) return 250;
     return this.typing(now) ? 30 : 100;
   }

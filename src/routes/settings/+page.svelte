@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { getVersion } from "@tauri-apps/api/app";
+  import { invoke } from "@tauri-apps/api/core";
   import { emitTo } from "@tauri-apps/api/event";
   import { PalettePicker, ThemeSwitcher } from "@itrium/palettes";
   import { theme } from "#lib/theme.ts";
@@ -14,17 +16,23 @@
     type Settings,
   } from "#lib/settings.ts";
 
+  /** His sizes: drawn small for the taskbar, or his own picture with each pixel `scale` across. */
   const SIZES = [
+    { scale: 0, label: "Taskbar" },
+    { scale: 1, label: "Tiny" },
     { scale: 2, label: "Small" },
     { scale: 3, label: "Medium" },
     { scale: 4, label: "Large" },
     { scale: 5, label: "Huge" },
   ];
+  const sizeOf = (settings: Settings) => (settings.taskbarSize ? 0 : settings.scale);
+  const chooseSize = (scale: number) => change(scale === 0 ? { taskbarSize: true } : { taskbarSize: false, scale });
   const REMINDERS = [0, 25, 50, 90];
   const TIMERS = [5, 15, 25, 45, 60];
 
   let settings = $state<Settings | null>(null);
   let inputStatus = $state<InputStatus>("starting");
+  let version = $state("");
   const system = navigator.userAgent.includes("Mac")
     ? "macos"
     : navigator.userAgent.includes("Windows")
@@ -61,6 +69,7 @@
   onMount(() => {
     getSettings().then((loaded) => (settings = confirmed = loaded));
     getInputStatus().then((status) => (inputStatus = status));
+    getVersion().then((mine) => (version = mine));
     const stop = onInputStatus((status) => (inputStatus = status));
     return () => stop.then((unlisten) => unlisten());
   });
@@ -114,18 +123,22 @@
       <h2 id="size-heading">Size</h2>
       <div class="segmented" role="radiogroup" aria-labelledby="size-heading">
         {#each SIZES as size (size.scale)}
-          <label class:selected={settings.scale === size.scale}>
+          <label class:selected={sizeOf(settings) === size.scale}>
             <input
               type="radio"
               name="size"
               value={size.scale}
-              checked={settings.scale === size.scale}
-              onchange={() => change({ scale: size.scale })}
+              checked={sizeOf(settings) === size.scale}
+              onchange={() => chooseSize(size.scale)}
             />
             {size.label}
           </label>
         {/each}
       </div>
+      <p class="muted">
+        Taskbar draws him small enough to sit inside it. Right-click him and choose Sit on the taskbar to put him
+        there.
+      </p>
     </section>
 
     <section aria-labelledby="notice-heading">
@@ -176,6 +189,34 @@
         <button onclick={() => emitTo("pet", "timer", 0)}>Stop</button>
       </div>
     </section>
+
+    <section aria-labelledby="startup-heading">
+      <h2 id="startup-heading">Starting and updates</h2>
+      <label class="check">
+        <input
+          type="checkbox"
+          checked={settings.startWithComputer}
+          onchange={(event) => change({ startWithComputer: event.currentTarget.checked })}
+        />
+        Start Deskmate when I sign in
+      </label>
+      <label class="check">
+        <input
+          type="checkbox"
+          checked={settings.checkForUpdates}
+          onchange={(event) => change({ checkForUpdates: event.currentTarget.checked })}
+        />
+        Tell me when there's a new version
+      </label>
+      <p class="muted">
+        Once a launch, Deskmate asks GitHub for its latest version, and Tompel says if there's a newer one. It's the
+        only thing Deskmate ever sends, and GitHub sees your internet address when it does. Nothing is downloaded:
+        you get new versions from the page he links to.
+      </p>
+      {#if version}
+        <p class="muted">This is version {version}.</p>
+      {/if}
+    </section>
   {/if}
 
   <section aria-labelledby="look-heading" class="look">
@@ -187,13 +228,25 @@
   <section aria-labelledby="about-heading" class="card">
     <h2 id="about-heading">About</h2>
     <p>
-      Free and open source, with nothing to sign in to and nothing sent anywhere: Deskmate has no way to reach the
-      network. Tompel is from <strong>Felterra: Tall Order</strong>, where he and his friends take on a company
+      Free and open source, with nothing to sign in to and nothing sent anywhere, unless you switch on the update
+      check above. Tompel is from <strong>Felterra: Tall Order</strong>, where he and his friends take on a company
       clearing their forest.
     </p>
     <div class="buttons">
       <button onclick={() => openLink("tall-order")}>Play Felterra: Tall Order</button>
       <button onclick={() => openLink("source")}>Read the source</button>
+    </div>
+  </section>
+
+  <section aria-labelledby="leave-heading" class="card">
+    <h2 id="leave-heading">Putting Tompel away</h2>
+    <p>
+      Right-click him for his menu: <strong>Put Tompel away</strong> hides him until you open Deskmate again, and
+      <strong>Quit Deskmate</strong> closes it. Opening Deskmate while it's running brings him back here; it never starts
+      a second Tompel.
+    </p>
+    <div class="buttons">
+      <button onclick={() => invoke("quit")}>Quit Deskmate</button>
     </div>
   </section>
 </main>
@@ -303,6 +356,7 @@
 
   .segmented {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-1);
     background: var(--surface);
     border: 1px solid var(--border);
