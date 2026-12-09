@@ -9,11 +9,12 @@ export interface Settings {
   followCursor: boolean;
   breakReminderMinutes: number;
   startWithComputer: boolean;
+  checkForUpdates: boolean;
   position: [number, number] | null;
 }
 
 export type InputStatus = "starting" | "listening" | "needs-permission";
-export type Link = "source" | "privacy" | "tall-order" | "input-monitoring";
+export type Link = "source" | "privacy" | "tall-order" | "deskmate" | "input-monitoring";
 
 export const getSettings = () => invoke<Settings>("get_settings");
 export const setSettings = (settings: Settings) => invoke<Settings>("set_settings", { settings });

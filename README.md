@@ -19,8 +19,8 @@ He also keeps time for you:
   suggests getting up. Five minutes away from the keyboard counts as a break.
 
 Free, open source, and private by design: **Deskmate knows *that* you type, never *what***, and it
-has no way to reach the network. [`PRIVACY.md`](PRIVACY.md) says exactly what it sees and where
-to check.
+sends nothing anywhere unless you switch on its update check, which only asks GitHub for the
+latest version. [`PRIVACY.md`](PRIVACY.md) says exactly what it sees and where to check.
 
 ## Download
 

@@ -91,9 +91,11 @@ has to keep it.
   interface directly with no crate. Never read a key's identity, store input, or pass anything
   out of it but `Activity::Key` or `Activity::Click`. A change there updates `PRIVACY.md` in the
   same pull request.
-- **Nothing reaches the network.** No HTTP client, no updater, no analytics, and the CSP in
-  `tauri.conf.json` allows no outside address. Links open in the user's browser, from the fixed
-  list in `src-tauri/src/links.rs`.
+- **Nothing reaches the network but the opt-in update check.** No HTTP client, no updater, no
+  analytics. The one outside address the CSP in `tauri.conf.json` allows is GitHub's API, for
+  `src/lib/updates.ts`, which asks only when the user has switched it on and never follows
+  anything in the answer. Links open in the user's browser, from the fixed list in
+  `src-tauri/src/links.rs`.
 - **Tompel is drawn in code** (`src/lib/art/tompel.ts`), in the colors listed there and no others;
   `tests/art.test.mjs` fails on any other. After changing him, run `pnpm art` and look at
   `art/poses.png`, then `pnpm tauri icon art/icon.png` if his head changed.

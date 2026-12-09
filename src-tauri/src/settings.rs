@@ -19,6 +19,9 @@ pub struct Settings {
     pub break_reminder_minutes: u32,
     /// Whether the app starts when the user signs in. Off until it's switched on.
     pub start_with_computer: bool,
+    /// Whether the app asks GitHub, once a launch, if there's a newer version. Off until it's
+    /// switched on: it's the only thing the app sends anywhere.
+    pub check_for_updates: bool,
     /// Where his window was last left, in physical pixels.
     pub position: Option<(i32, i32)>,
 }
@@ -32,6 +35,7 @@ impl Default for Settings {
             follow_cursor: true,
             break_reminder_minutes: 50,
             start_with_computer: false,
+            check_for_updates: false,
             position: None,
         }
     }

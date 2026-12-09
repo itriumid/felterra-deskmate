@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { getVersion } from "@tauri-apps/api/app";
   import { invoke } from "@tauri-apps/api/core";
   import { emitTo } from "@tauri-apps/api/event";
   import { PalettePicker, ThemeSwitcher } from "@itrium/palettes";
@@ -27,6 +28,7 @@
 
   let settings = $state<Settings | null>(null);
   let inputStatus = $state<InputStatus>("starting");
+  let version = $state("");
   const system = navigator.userAgent.includes("Mac")
     ? "macos"
     : navigator.userAgent.includes("Windows")
@@ -63,6 +65,7 @@
   onMount(() => {
     getSettings().then((loaded) => (settings = confirmed = loaded));
     getInputStatus().then((status) => (inputStatus = status));
+    getVersion().then((mine) => (version = mine));
     const stop = onInputStatus((status) => (inputStatus = status));
     return () => stop.then((unlisten) => unlisten());
   });
@@ -181,7 +184,7 @@
     </section>
 
     <section aria-labelledby="startup-heading">
-      <h2 id="startup-heading">Starting</h2>
+      <h2 id="startup-heading">Starting and updates</h2>
       <label class="check">
         <input
           type="checkbox"
@@ -190,6 +193,22 @@
         />
         Start Deskmate when I sign in
       </label>
+      <label class="check">
+        <input
+          type="checkbox"
+          checked={settings.checkForUpdates}
+          onchange={(event) => change({ checkForUpdates: event.currentTarget.checked })}
+        />
+        Tell me when there's a new version
+      </label>
+      <p class="muted">
+        Once a launch, Deskmate asks GitHub for its latest version, and Tompel says if there's a newer one. It's the
+        only thing Deskmate ever sends, and GitHub sees your internet address when it does. Nothing is downloaded:
+        you get new versions from the page he links to.
+      </p>
+      {#if version}
+        <p class="muted">This is version {version}.</p>
+      {/if}
     </section>
   {/if}
 
@@ -202,8 +221,8 @@
   <section aria-labelledby="about-heading" class="card">
     <h2 id="about-heading">About</h2>
     <p>
-      Free and open source, with nothing to sign in to and nothing sent anywhere: Deskmate has no way to reach the
-      network. Tompel is from <strong>Felterra: Tall Order</strong>, where he and his friends take on a company
+      Free and open source, with nothing to sign in to and nothing sent anywhere, unless you switch on the update
+      check above. Tompel is from <strong>Felterra: Tall Order</strong>, where he and his friends take on a company
       clearing their forest.
     </p>
     <div class="buttons">

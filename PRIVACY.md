@@ -29,9 +29,9 @@ left, right, up, down or ahead. The position itself goes nowhere.
 ## What Deskmate keeps
 
 One file, `settings.json`, in the app's configuration folder: Tompel's size, what he reacts to,
-your break reminder, whether it starts with your computer, and where you left his
-window. And the settings window's light or dark theme and color palette, which it keeps in its
-own local storage as `deskmate:theme` and `deskmate:palette`.
+your break reminder, whether it starts with your computer and checks for updates, and where you
+left his window. And the settings window's light or dark theme and color palette, which it keeps
+in its own local storage as `deskmate:theme` and `deskmate:palette`.
 
 While it runs, it keeps one more thing so a second copy can tell it's running, and ask it to show
 Tompel instead of starting another: a lock file, `running.lock`, and a socket file,
@@ -47,13 +47,24 @@ Deskmate under your user's registry key on Windows, the app's login item on macO
 
 ## What Deskmate sends
 
-**Nothing. It can't.** It has no networking code and no permission to reach the network: its
-Content Security Policy in [`tauri.conf.json`](src-tauri/tauri.conf.json) allows no address
-outside the app. The links in the settings window and Tompel's menu open in your own browser,
-and they're a fixed list in [`links.rs`](src-tauri/src/links.rs).
+**Nothing, unless you switch on the update check. Then one question, once a launch.** Its
+Content Security Policy in [`tauri.conf.json`](src-tauri/tauri.conf.json) allows exactly one
+address outside the app, `https://api.github.com`, and that's only used by
+[`updates.ts`](src/lib/updates.ts), which is off until you switch on "Tell me when there's a new
+version" in the settings.
 
-No account, no analytics, no crash reports, no update checks. Updates come from wherever you
-installed it: itch.io, GitHub or Homebrew.
+When it's on, each time Deskmate starts it asks GitHub for the latest release of Deskmate, with
+no cookies and nothing about you or your computer in the question. GitHub sees your internet
+address, as with any request, and the browser engine's usual headers. If the answer names a
+newer version, Tompel says so; the only thing read from the answer is the version number, and
+his link goes to Deskmate's page from the app's fixed list, not anywhere the answer says.
+Nothing is downloaded or installed.
+
+The links in the settings window and Tompel's menu open in your own browser, and they're a
+fixed list in [`links.rs`](src-tauri/src/links.rs).
+
+No account, no analytics, no crash reports. Updates come from wherever you installed it: itch.io,
+GitHub or Homebrew.
 
 ## The permission prompts
 

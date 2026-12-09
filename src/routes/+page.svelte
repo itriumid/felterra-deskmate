@@ -3,16 +3,19 @@
   // when he has something to say.
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
+  import { getVersion } from "@tauri-apps/api/app";
   import { listen } from "@tauri-apps/api/event";
   import { cursorPosition, getCurrentWindow } from "@tauri-apps/api/window";
   import { draw, poseKey, WIDTH, HEIGHT } from "#lib/art/tompel.ts";
   import { drawEffects } from "#lib/art/effects.ts";
   import { Deskmate, MINUTE, Reminders, SECOND, WAVE_LENGTH } from "#lib/behavior.ts";
+  import { newerVersion } from "#lib/updates.ts";
   import {
     getInputStatus,
     getSettings,
     onInputStatus,
     onSettingsChanged,
+    openLink,
     type InputStatus,
     type Settings,
   } from "#lib/settings.ts";
@@ -28,7 +31,8 @@
   let keyboard = $state(false);
   let settings = $state<Settings | null>(null);
   let inputStatus = $state<InputStatus>("starting");
-  let bubble = $state<{ text: string; kind: "timer" | "break" | "permission" | "goodbye" } | null>(null);
+  /** What he has to say. A note about permission or an update gives way to a reminder. */
+  let bubble = $state<{ text: string; kind: "timer" | "break" | "permission" | "update" | "goodbye" } | null>(null);
   let timerEnds = $state<number | null>(null);
   let now = $state(Date.now());
 
@@ -90,8 +94,8 @@
     const due = reminders.due(time, {
       breakMinutes: minutes,
       seesWork: inputStatus === "listening",
-      // His note about permission gives way to a reminder; it comes back after.
-      calling: bubble !== null && bubble.kind !== "permission",
+      // His note about permission or an update gives way to a reminder; permission's comes back after.
+      calling: bubble !== null && bubble.kind !== "permission" && bubble.kind !== "update",
     });
     timerEnds = reminders.timerEnds;
     if (due === "timer") {
@@ -105,6 +109,7 @@
 
   function dismiss() {
     if (bubble?.kind === "break") reminders.tookBreak(Date.now());
+    if (bubble?.kind === "update") openLink("deskmate");
     bubble = null;
   }
 
@@ -247,6 +252,21 @@
     watchCursor();
     trackWindow().finally(watchPointer);
     return () => unlisten.forEach((promise) => promise.then((stop) => stop()));
+  });
+
+  // Once a launch, if it's switched on, and never from a development build.
+  let askedForUpdates = false;
+  $effect(() => {
+    if (!settings?.checkForUpdates || askedForUpdates || import.meta.env.DEV) return;
+    askedForUpdates = true;
+    getVersion()
+      .then((mine) => newerVersion(mine))
+      .then((version) => {
+        if (version && (!bubble || bubble.kind === "permission")) {
+          bubble = { kind: "update", text: `Deskmate ${version} is out! Click to get it.` };
+        }
+      })
+      .catch(() => {});
   });
 
   $effect(() => {
