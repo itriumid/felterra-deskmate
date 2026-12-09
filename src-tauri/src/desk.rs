@@ -3,16 +3,33 @@
 use crate::settings;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::TrayIconBuilder;
-use tauri::{App, AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder};
+use tauri::{
+    App, AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder,
+};
 
 /// Tompel's canvas, in his own pixels: room for him and his desk, and above him for a bubble.
 pub const CANVAS: (u32, u32) = (96, 104);
 const TIMERS: [u32; 5] = [5, 15, 25, 45, 60];
 
-/// Sizes his window for a scale.
+/// Sizes his window for a scale, and keeps it on its screen: his window grows right and down
+/// from where it is, so near an edge it's moved back in, only as far as it has to be.
 pub fn fit_pet(app: &AppHandle, scale: u32) {
-    if let Some(window) = app.get_webview_window("pet") {
-        let _ = window.set_size(LogicalSize::new(CANVAS.0 * scale, CANVAS.1 * scale));
+    let Some(window) = app.get_webview_window("pet") else { return };
+    let size = LogicalSize::new(CANVAS.0 * scale, CANVAS.1 * scale);
+    let _ = window.set_size(size);
+    keep_on_screen(&window, size.to_physical(window.scale_factor().unwrap_or(1.0)));
+}
+
+fn keep_on_screen(window: &WebviewWindow, size: PhysicalSize<i32>) {
+    let (Ok(position), Ok(Some(monitor))) = (window.outer_position(), window.current_monitor()) else { return };
+    let area = monitor.work_area();
+    let (left, top) = (area.position.x, area.position.y);
+    let (right, bottom) = (left + area.size.width as i32, top + area.size.height as i32);
+    let x = position.x.min(right - size.width).max(left);
+    let y = position.y.min(bottom - size.height).max(top);
+    if (x, y) != (position.x, position.y) {
+        let _ = window.set_position(PhysicalPosition::new(x, y));
     }
 }
 
