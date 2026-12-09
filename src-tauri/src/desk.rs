@@ -15,13 +15,47 @@ const TIMERS: [u32; 5] = [5, 15, 25, 45, 60];
 /// How long he waves goodbye: `WAVE_LENGTH` in behavior.ts, and a moment more to finish.
 const WAVE: std::time::Duration = std::time::Duration::from_millis(1700);
 
-/// Sizes his window for a scale, and keeps it on its screen: his window grows right and down
-/// from where it is, so near an edge it's moved back in, only as far as it has to be.
-pub fn fit_pet(app: &AppHandle, scale: u32) {
+/// His window's size for his settings, in logical pixels.
+pub fn pet_size(settings: &settings::Settings) -> (u32, u32) {
+    (CANVAS.0 * settings.scale, CANVAS.1 * settings.scale)
+}
+
+/// Where a window of `old` size at `position` goes when it becomes `new` size, so that the middle
+/// of its bottom edge stays put: he grows or shrinks where he sits, on the taskbar or anywhere.
+fn anchored(position: (i32, i32), old: (u32, u32), new: (u32, u32)) -> (i32, i32) {
+    (
+        position.0 + (old.0 as i32 - new.0 as i32) / 2,
+        position.1 + old.1 as i32 - new.1 as i32,
+    )
+}
+
+/// Sizes his window for his settings, keeping his feet where they were, and keeps it on its
+/// screen: near an edge it's moved back in, only as far as it has to be.
+pub fn fit_pet(app: &AppHandle, settings: &settings::Settings) {
     let Some(window) = app.get_webview_window("pet") else { return };
-    let size = LogicalSize::new(CANVAS.0 * scale, CANVAS.1 * scale);
+    let (width, height) = pet_size(settings);
+    let size = LogicalSize::new(width, height).to_physical::<i32>(window.scale_factor().unwrap_or(1.0));
+    if let (Ok(position), Ok(old)) = (window.outer_position(), window.outer_size()) {
+        let new = (size.width as u32, size.height as u32);
+        if (old.width, old.height) != new {
+            let (x, y) = anchored((position.x, position.y), (old.width, old.height), new);
+            let _ = window.set_position(PhysicalPosition::new(x, y));
+        }
+    }
     let _ = window.set_size(size);
-    keep_on_screen(&window, size.to_physical(window.scale_factor().unwrap_or(1.0)));
+    keep_on_screen(&window, size);
+}
+
+/// Sits him at the bottom of his screen, his feet on its edge, on the taskbar if it's there.
+pub fn sit_on_taskbar(app: &AppHandle) {
+    let Some(window) = app.get_webview_window("pet") else { return };
+    let (Ok(position), Ok(size), Ok(Some(monitor))) = (window.outer_position(), window.outer_size(), window.current_monitor())
+    else {
+        return;
+    };
+    let bottom = monitor.position().y + monitor.size().height as i32;
+    let _ = window.set_position(PhysicalPosition::new(position.x, bottom - size.height as i32));
+    set_on_desk(app, true);
 }
 
 /// Keeps him within the whole screen, not just the part windows are given: he may sit on the
@@ -42,7 +76,7 @@ fn keep_on_screen(window: &WebviewWindow, size: PhysicalSize<i32>) {
 pub fn place_pet(app: &AppHandle) {
     let Some(window) = app.get_webview_window("pet") else { return };
     let settings = settings::current(app);
-    fit_pet(app, settings.scale);
+    fit_pet(app, &settings);
     let size = window.outer_size().unwrap_or_default();
     let on_a_screen = settings.position.is_some_and(|(x, y)| {
         window.available_monitors().unwrap_or_default().iter().any(|monitor| {
@@ -181,6 +215,7 @@ pub async fn show_pet_menu(app: AppHandle, window: Window) -> Result<(), String>
                 &timer_menu(&app)?,
                 &MenuItem::with_id(&app, "timer-stop", "Stop the timer", true, None::<&str>)?,
                 &PredefinedMenuItem::separator(&app)?,
+                &MenuItem::with_id(&app, "sit-on-taskbar", "Sit on the taskbar", true, None::<&str>)?,
                 &MenuItem::with_id(&app, "settings", "Settings…", true, None::<&str>)?,
                 &MenuItem::with_id(&app, "put-away", "Put Tompel away", true, None::<&str>)?,
                 &MenuItem::with_id(&app, "quit", "Quit Deskmate", true, None::<&str>)?,
@@ -205,6 +240,7 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
             if shown { set_on_desk(app, true) } else { put_away(app) }
         }
         "put-away" => put_away(app),
+        "sit-on-taskbar" => sit_on_taskbar(app),
         "timer-stop" => {
             let _ = app.emit_to("pet", "timer", 0u32);
         }
@@ -219,5 +255,25 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
                 let _ = app.emit_to("pet", "timer", minutes);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn his_window_fits_his_size() {
+        let medium = settings::Settings { scale: 3, ..settings::Settings::default() };
+        assert_eq!(pet_size(&medium), (288, 312));
+        let tiny = settings::Settings { scale: 1, ..medium };
+        assert_eq!(pet_size(&tiny), (96, 104));
+    }
+
+    #[test]
+    fn resizing_keeps_his_feet_where_they_were() {
+        // Medium down to Tiny and back: the bottom stays at 1212 and the middle at 244 both ways.
+        assert_eq!(anchored((100, 900), (288, 312), (96, 104)), (196, 1108));
+        assert_eq!(anchored((196, 1108), (96, 104), (288, 312)), (100, 900));
     }
 }

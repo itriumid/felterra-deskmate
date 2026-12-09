@@ -106,7 +106,7 @@ pub fn set_settings(app: AppHandle, settings: Settings) -> Settings {
         settings
     };
     save(&app);
-    crate::desk::fit_pet(&app, settings.scale);
+    crate::desk::fit_pet(&app, &settings);
     let _ = app.emit("settings-changed", &settings);
     settings
 }
