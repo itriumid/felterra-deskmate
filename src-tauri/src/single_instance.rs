@@ -26,10 +26,11 @@ pub fn claim(app: &tauri::AppHandle, summoned: impl Fn() + Send + 'static) -> bo
     }
 }
 
-/// Takes the socket file away on the way out, so it's not left behind.
+/// Takes the socket file away on the way out, so it's not left behind: only if this copy made it,
+/// so one that carried on alone, without the lock, can't take away the running copy's.
 pub fn release(app: &tauri::AppHandle) {
     #[cfg(unix)]
-    {
+    if system::LISTENING.load(std::sync::atomic::Ordering::SeqCst) {
         use tauri::Manager;
         if let Ok(folder) = app.path().app_local_data_dir() {
             let _ = std::fs::remove_file(folder.join(SOCKET));
@@ -50,6 +51,7 @@ mod system {
     use std::os::fd::AsRawFd;
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::path::Path;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::Duration;
 
     extern "C" {
@@ -57,6 +59,9 @@ mod system {
     }
     const EXCLUSIVE: i32 = 2;
     const DONT_WAIT: i32 = 4;
+
+    /// Whether this copy made the socket, and so may take it away.
+    pub static LISTENING: AtomicBool = AtomicBool::new(false);
 
     /// The running copy is whichever holds the lock on `running.lock`. Taking it is all-or-nothing,
     /// so two copies opened at the same moment, at sign-in and by a click say, can't both win, and
@@ -84,6 +89,7 @@ mod system {
         // Whatever socket is there was left by a copy that's gone: this one holds the lock.
         let _ = std::fs::remove_file(&socket);
         let Ok(listener) = UnixListener::bind(&socket) else { return true };
+        LISTENING.store(true, Ordering::SeqCst);
         std::thread::spawn(move || {
             for stream in listener.incoming() {
                 if stream.is_ok() {
