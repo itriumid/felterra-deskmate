@@ -4,6 +4,10 @@ name: Release
 # draft GitHub Release for that tag. Nothing is published automatically: review the draft, edit
 # the notes, then publish it by hand.
 #
+# Publish only once every job has finished, reruns included, and don't rerun a build after
+# publishing. Each upload checks the release is still a draft first, but publishing in the moment
+# between that check and the upload would still change a published release's files.
+#
 # Run it manually (Actions → Release → Run workflow) for a dry run: it builds the same installers
 # and keeps them as workflow artifacts, without creating a release.
 on:
