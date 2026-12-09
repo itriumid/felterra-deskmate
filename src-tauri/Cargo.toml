@@ -1,6 +1,6 @@
 [package]
 name = "felterra-deskmate"
-version = "0.1.0"
+version = "0.2.0"
 description = "Tompel keeps you company at your desk"
 authors = ["Itrium"]
 license = "GPL-3.0-only"
