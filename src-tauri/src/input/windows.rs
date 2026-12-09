@@ -3,15 +3,15 @@
 //! structure describing the key or the pointer is never read.
 //!
 //! Unlike macOS and Linux, Windows doesn't mark a held key's repeats, and telling them apart by
-//! the key would mean reading which key it is. So they're told apart by timing instead: a held
-//! key repeats only after a pause with nothing let go, and then keeps on with nothing let go.
+//! the key would mean reading which key it is. So they're told apart by what comes between: a
+//! held key goes down again and again with nothing let go. Two keys down with nothing let go
+//! between are typing, as with Shift and a letter; from the third on, they're taken as repeats.
+//! A held key counts twice, then, and a chord of three or more keys counts as two.
 
 use super::{report, set_status, Activity, Status};
 use std::ffi::c_void;
 use std::ptr::{null, null_mut};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::OnceLock;
-use std::time::Instant;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 type HookProcedure = unsafe extern "system" fn(i32, usize, isize) -> isize;
 
@@ -50,31 +50,27 @@ const RIGHT_BUTTON_DOWN: usize = 0x0204;
 const MIDDLE_BUTTON_DOWN: usize = 0x0207;
 const EXTRA_BUTTON_DOWN: usize = 0x020B;
 
-/// Windows waits at least a quarter of a second before a held key starts repeating; two keys
-/// pressed together while typing come closer than this.
-const REPEAT_DELAY_MILLISECONDS: u64 = 200;
-
-static STARTED: OnceLock<Instant> = OnceLock::new();
-static LAST_DOWN: AtomicU64 = AtomicU64::new(0);
 static RELEASED: AtomicBool = AtomicBool::new(true);
-static REPEATING: AtomicBool = AtomicBool::new(false);
+/// How many keys have gone down in a row with nothing let go between, past the first.
+static HELD_RUN: AtomicU8 = AtomicU8::new(0);
 
-/// Whether a key going down is a held key repeating: nothing has been let go since the last key
-/// went down, and either that one was a repeat too or it went down long enough ago.
-fn is_repeat(released: bool, was_repeating: bool, since_last: u64) -> bool {
-    !released && (was_repeating || since_last >= REPEAT_DELAY_MILLISECONDS)
+/// How many keys have now gone down in a row with nothing let go between, past the first.
+fn held_run(released: bool, run: u8) -> u8 {
+    if released { 0 } else { run.saturating_add(1) }
+}
+
+/// Whether a key going down, that far into a run, is a held key repeating.
+fn is_repeat(run: u8) -> bool {
+    run >= 2
 }
 
 unsafe extern "system" fn on_keyboard(code: i32, kind: usize, details: isize) -> isize {
     if code >= 0 {
         match kind {
             KEY_DOWN | SYSTEM_KEY_DOWN => {
-                let now = STARTED.get_or_init(Instant::now).elapsed().as_millis() as u64;
-                let since_last = now.saturating_sub(LAST_DOWN.swap(now, Ordering::Relaxed));
-                let released = RELEASED.swap(false, Ordering::Relaxed);
-                let repeat = is_repeat(released, REPEATING.load(Ordering::Relaxed), since_last);
-                REPEATING.store(repeat, Ordering::Relaxed);
-                if !repeat {
+                let run = held_run(RELEASED.swap(false, Ordering::Relaxed), HELD_RUN.load(Ordering::Relaxed));
+                HELD_RUN.store(run, Ordering::Relaxed);
+                if !is_repeat(run) {
                     report(Activity::Key);
                 }
             }
@@ -83,28 +79,6 @@ unsafe extern "system" fn on_keyboard(code: i32, kind: usize, details: isize) ->
         }
     }
     CallNextHookEx(null_mut(), code, kind, details)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::is_repeat;
-
-    #[test]
-    fn a_key_after_one_was_let_go_is_typing() {
-        assert!(!is_repeat(true, false, 5));
-        assert!(!is_repeat(true, true, 1000));
-    }
-
-    #[test]
-    fn two_keys_pressed_together_are_typing() {
-        assert!(!is_repeat(false, false, 60));
-    }
-
-    #[test]
-    fn a_held_key_repeating_is_not() {
-        assert!(is_repeat(false, false, 500));
-        assert!(is_repeat(false, true, 33));
-    }
 }
 
 unsafe extern "system" fn on_mouse(code: i32, kind: usize, details: isize) -> isize {
@@ -129,5 +103,47 @@ pub fn listen() {
         set_status(Status::Listening);
         let mut message: Message = std::mem::zeroed();
         while GetMessageW(&mut message, null_mut(), 0, 0) > 0 {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{held_run, is_repeat};
+
+    /// Plays keys going down (`true`) or coming up (`false`), and says which downs were reported.
+    fn reported(events: &[bool]) -> Vec<bool> {
+        let (mut released, mut run, mut out) = (true, 0, Vec::new());
+        for &down in events {
+            if down {
+                run = held_run(released, run);
+                released = false;
+                out.push(!is_repeat(run));
+            } else {
+                released = true;
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn typing_counts_every_key() {
+        assert_eq!(reported(&[true, false, true, false, true, false]), [true, true, true]);
+    }
+
+    #[test]
+    fn a_letter_after_holding_shift_counts() {
+        // Shift down, a long wait, then A down with Shift still held.
+        assert_eq!(reported(&[true, true, false, false]), [true, true]);
+    }
+
+    #[test]
+    fn keys_overlapping_while_typing_fast_count() {
+        // A down, B down, A up, C down, B up, C up.
+        assert_eq!(reported(&[true, true, false, true, false, false]), [true, true, true]);
+    }
+
+    #[test]
+    fn a_held_key_counts_twice_then_stops() {
+        assert_eq!(reported(&[true, true, true, true, true, false]), [true, true, false, false, false]);
     }
 }
