@@ -274,3 +274,58 @@ export class Deskmate {
     return this.typing(now) ? 30 : 100;
   }
 }
+
+/** A stretch with nothing done this long counts as a break, and starts the count of work again. */
+export const BREAK_LENGTH = 5 * MINUTE;
+
+/** Something he calls you about: a timer that ran out, or a break that's due. */
+export type Reminder = "timer" | "break";
+
+/**
+ * His timer and break reminders. Like `Deskmate`, it knows only the time and what it's told: a
+ * timer started or stopped, some work done, a break taken. Asked what's due at a time, it says.
+ */
+export class Reminders {
+  /** When the running timer ends, or null with none running. */
+  timerEnds: number | null = null;
+  private workStarted: number;
+  private lastWork: number;
+
+  constructor(now: number) {
+    this.workStarted = now;
+    this.lastWork = now;
+  }
+
+  /** Starts a timer for `minutes`, in place of any running; zero stops it. */
+  startTimer(now: number, minutes: number) {
+    this.timerEnds = minutes > 0 ? now + minutes * MINUTE : null;
+  }
+
+  /** A key or a click: work, and after a long enough stretch without any, the start of more. */
+  worked(now: number) {
+    if (now - this.lastWork >= BREAK_LENGTH) this.workStarted = now;
+    this.lastWork = now;
+  }
+
+  /** You stretched when he asked: the count of work starts again. */
+  tookBreak(now: number) {
+    this.workStarted = now;
+  }
+
+  /**
+   * What's due at `now`, if anything; a timer that ran out comes first, and is then done with.
+   * A break is due after `breakMinutes` of work, unless he's already calling about something
+   * (`calling`). If he can't see work being done (`seesWork` false), he can't tell work from a
+   * break, so it's due on the clock.
+   */
+  due(now: number, options: { breakMinutes: number; seesWork: boolean; calling: boolean }): Reminder | null {
+    if (this.timerEnds !== null && now >= this.timerEnds) {
+      this.timerEnds = null;
+      return "timer";
+    }
+    const { breakMinutes, seesWork, calling } = options;
+    const working = !seesWork || now - this.lastWork < BREAK_LENGTH;
+    if (breakMinutes > 0 && !calling && working && now - this.workStarted >= breakMinutes * MINUTE) return "break";
+    return null;
+  }
+}

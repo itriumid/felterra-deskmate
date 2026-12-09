@@ -6,7 +6,7 @@
   import { cursorPosition, getCurrentWindow } from "@tauri-apps/api/window";
   import { draw, poseKey, WIDTH, HEIGHT } from "#lib/art/tompel.ts";
   import { drawEffects } from "#lib/art/effects.ts";
-  import { Deskmate, MINUTE, SECOND } from "#lib/behavior.ts";
+  import { Deskmate, MINUTE, Reminders, SECOND } from "#lib/behavior.ts";
   import {
     getInputStatus,
     getSettings,
@@ -21,8 +21,6 @@
   const CANVAS_WIDTH = WIDTH;
   const CANVAS_HEIGHT = HEIGHT + 24;
   const SPRITE_TOP = 24;
-  /** A stretch with nothing done this long counts as a break, and resets the reminder. */
-  const BREAK_LENGTH = 5 * MINUTE;
 
   let canvas: HTMLCanvasElement;
   let settings = $state<Settings | null>(null);
@@ -41,8 +39,7 @@
   const deskmate = new Deskmate(Date.now());
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const frames = new Map<string, ImageData>();
-  let workStarted = Date.now();
-  let lastWork = Date.now();
+  const reminders = new Reminders(Date.now());
 
   function frame(key: string, pose: Parameters<typeof draw>[0]) {
     let image = frames.get(key);
@@ -84,28 +81,25 @@
   }
 
   function checkTimers(time: number) {
-    if (timerEnds !== null && time >= timerEnds) {
-      timerEnds = null;
+    const minutes = settings?.breakReminderMinutes ?? 0;
+    const due = reminders.due(time, {
+      breakMinutes: minutes,
+      seesWork: inputStatus === "listening",
+      // His note about permission gives way to a reminder; it comes back after.
+      calling: bubble !== null && bubble.kind !== "permission",
+    });
+    timerEnds = reminders.timerEnds;
+    if (due === "timer") {
       bubble = { kind: "timer", text: "Time's up!" };
       deskmate.call(time, 4 * SECOND);
-    }
-    // Without seeing you type he can't tell work from a break, so he reminds you on the clock.
-    // A reminder is worth more than his note about permission, which comes back after it.
-    const minutes = settings?.breakReminderMinutes ?? 0;
-    const working = inputStatus !== "listening" || time - lastWork < BREAK_LENGTH;
-    if (minutes > 0 && (!bubble || bubble.kind === "permission") && time - workStarted >= minutes * MINUTE && working) {
+    } else if (due === "break") {
       bubble = { kind: "break", text: `${minutes} minutes straight. Stretch with me?` };
       deskmate.call(time);
     }
   }
 
-  function worked(time: number) {
-    if (time - lastWork >= BREAK_LENGTH) workStarted = time;
-    lastWork = time;
-  }
-
   function dismiss() {
-    if (bubble?.kind === "break") workStarted = Date.now();
+    if (bubble?.kind === "break") reminders.tookBreak(Date.now());
     bubble = null;
   }
 
@@ -169,13 +163,14 @@
     const unlisten = [
       listen<"key" | "click">("activity", (event) => {
         const time = Date.now();
-        worked(time);
+        reminders.worked(time);
         if (event.payload === "key" && settings?.reactToTyping) deskmate.key(time);
         if (event.payload === "click" && settings?.reactToClicks) deskmate.click(time);
         render(time);
       }),
       listen<number>("timer", (event) => {
-        timerEnds = event.payload > 0 ? Date.now() + event.payload * MINUTE : null;
+        reminders.startTimer(Date.now(), event.payload);
+        timerEnds = reminders.timerEnds;
         if (bubble?.kind === "timer") bubble = null;
       }),
       onSettingsChanged((changed) => (settings = changed)),

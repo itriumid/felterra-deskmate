@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Deskmate, MINUTE, SECOND, SLEEP_AFTER } from "../src/lib/behavior.ts";
+import { BREAK_LENGTH, Deskmate, MINUTE, Reminders, SECOND, SLEEP_AFTER } from "../src/lib/behavior.ts";
 
 /** The same "random" numbers every run. */
 function seeded(seed = 7) {
@@ -101,4 +101,76 @@ test("effects run out", () => {
   tompel.pet(0);
   tompel.pose(10 * SECOND);
   assert.equal(tompel.effects.length, 0);
+});
+
+/** Works steadily, a key a minute, from `from` to `to`. */
+function work(reminders, from, to) {
+  for (let time = from; time <= to; time += MINUTE) reminders.worked(time);
+}
+
+const SEEING = { breakMinutes: 25, seesWork: true, calling: false };
+
+test("a timer comes due when it runs out, once", () => {
+  const reminders = new Reminders(0);
+  reminders.startTimer(0, 5);
+  assert.equal(reminders.due(5 * MINUTE - 1, SEEING), null);
+  assert.equal(reminders.due(5 * MINUTE, SEEING), "timer");
+  assert.equal(reminders.timerEnds, null);
+  assert.equal(reminders.due(5 * MINUTE + SECOND, SEEING), null);
+});
+
+test("a stopped timer never comes due", () => {
+  const reminders = new Reminders(0);
+  reminders.startTimer(0, 5);
+  reminders.startTimer(MINUTE, 0);
+  assert.equal(reminders.due(10 * MINUTE, SEEING), null);
+});
+
+test("a break is due after the set minutes of work, and taking it starts the count again", () => {
+  const reminders = new Reminders(0);
+  work(reminders, 0, 24 * MINUTE);
+  assert.equal(reminders.due(24 * MINUTE, SEEING), null);
+  work(reminders, 25 * MINUTE, 25 * MINUTE);
+  assert.equal(reminders.due(25 * MINUTE, SEEING), "break");
+  reminders.tookBreak(26 * MINUTE);
+  work(reminders, 26 * MINUTE, 40 * MINUTE);
+  assert.equal(reminders.due(40 * MINUTE, SEEING), null);
+});
+
+test("five minutes away counts as a break", () => {
+  const reminders = new Reminders(0);
+  work(reminders, 0, 20 * MINUTE);
+  // Away from 20 to 25 minutes, then back at it.
+  work(reminders, 20 * MINUTE + BREAK_LENGTH, 49 * MINUTE);
+  assert.equal(reminders.due(49 * MINUTE, SEEING), null);
+  work(reminders, 50 * MINUTE, 50 * MINUTE);
+  assert.equal(reminders.due(50 * MINUTE, SEEING), "break");
+});
+
+test("no break is due while he's away from the keyboard", () => {
+  const reminders = new Reminders(0);
+  work(reminders, 0, 30 * MINUTE);
+  assert.equal(reminders.due(30 * MINUTE + BREAK_LENGTH, SEEING), null);
+});
+
+test("a timer comes before a break due at the same moment, and the break waits its turn", () => {
+  const reminders = new Reminders(0);
+  reminders.startTimer(0, 25);
+  work(reminders, 0, 25 * MINUTE);
+  assert.equal(reminders.due(25 * MINUTE, SEEING), "timer");
+  assert.equal(reminders.due(25 * MINUTE, { ...SEEING, calling: true }), null);
+  assert.equal(reminders.due(25 * MINUTE + SECOND, SEEING), "break");
+});
+
+test("without seeing any work, breaks come due on the clock", () => {
+  const reminders = new Reminders(0);
+  const blind = { ...SEEING, seesWork: false };
+  assert.equal(reminders.due(24 * MINUTE, blind), null);
+  assert.equal(reminders.due(25 * MINUTE, blind), "break");
+});
+
+test("no break reminders when they're off", () => {
+  const reminders = new Reminders(0);
+  work(reminders, 0, 90 * MINUTE);
+  assert.equal(reminders.due(90 * MINUTE, { ...SEEING, breakMinutes: 0 }), null);
 });
