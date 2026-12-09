@@ -55,6 +55,13 @@ pub fn run() {
                 settings::save(app);
                 single_instance::release(app);
             }
+            // On macOS, opening the app while it runs doesn't start a second copy: the running
+            // one is told instead. Off the event loop, which is running this; see `open_settings`.
+            #[cfg(target_os = "macos")]
+            RunEvent::Reopen { .. } => {
+                let app = app.clone();
+                std::thread::spawn(move || desk::summon(&app));
+            }
             _ => {}
         });
 }
