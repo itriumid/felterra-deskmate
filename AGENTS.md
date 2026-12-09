@@ -80,5 +80,48 @@ conventions above.
 
 ## This repository
 
-Felterra: Deskmate, a desktop companion with Tompel from Felterra: Tall Order. To be filled in
-with the app.
+Felterra: Deskmate, a desktop companion: Tompel, from Felterra: Tall Order, sits on top of the
+other windows, stomps his paws along when the user types (harder the faster they go), and keeps
+timers and break reminders. Tauri 2 with a SvelteKit (static adapter, TypeScript) frontend, and
+a Rust backend. Free, open source, and private by design: `PRIVACY.md` is a promise, and the code
+has to keep it.
+
+- **The input listener sees only *that* a key or button went down.** `src-tauri/src/input/` is
+  the only code that touches the keyboard or mouse, one file per system, calling each system's
+  interface directly with no crate. Never read a key's identity, store input, or pass anything
+  out of it but `Activity::Key` or `Activity::Click`. A change there updates `PRIVACY.md` in the
+  same pull request.
+- **Nothing reaches the network.** No HTTP client, no updater, no analytics, and the CSP in
+  `tauri.conf.json` allows no outside address. Links open in the user's browser, from the fixed
+  list in `src-tauri/src/links.rs`.
+- **Tompel is drawn in code** (`src/lib/art/tompel.ts`), in the colors listed there and no others;
+  `tests/art.test.mjs` fails on any other. After changing him, run `pnpm art` and look at
+  `art/poses.png`, then `pnpm tauri icon art/icon.png` if his head changed.
+- **What he does is `src/lib/behavior.ts`**, which knows only the time and what it's told, so it
+  stays testable without a screen. Put new behavior there, with a test, not in the page.
+- **Settings window colors come from `@itrium/palettes`.** Tompel's own window draws on the
+  user's wallpaper, so his bubble uses his outline and fur colors, not the theme's.
+- **TypeScript stays erasable** (no enums, no parameter properties, `.ts` in imports), so the
+  tests run it with Node directly.
+
+### Commands
+
+| What | Command |
+|---|---|
+| Install | `pnpm install` |
+| Run the app | `pnpm tauri dev` |
+| Type-check the frontend | `pnpm check` |
+| Test the art, behavior and colors | `pnpm test` |
+| Build the frontend | `pnpm build` |
+| Test the Rust side | `cargo test` (from `src-tauri/`) |
+| Draw his poses and the icon source | `pnpm art` |
+
+Before calling a change done, run `pnpm check`, `pnpm test`, `pnpm build`, and `cargo test` and
+`cargo clippy` from `src-tauri/`, even for a change that only looks like it touches one side. The
+Windows and Linux listeners only compile on their own systems; the Build workflow checks them.
+
+### Environment gotchas
+
+- `cargo` may not be on `PATH` in a non-interactive shell: run `. "$HOME/.cargo/env"` first.
+- If `node` or `pnpm` resolves to a shell function instead of a binary, run
+  `unfunction node npm npx pnpm; . "$HOME/.nvm/nvm.sh"`.
