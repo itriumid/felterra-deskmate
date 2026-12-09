@@ -16,10 +16,12 @@ pub fn run() {
             desk::place_pet(&handle);
             if let Some(pet) = app.get_webview_window("pet") {
                 let moved = handle.clone();
-                pet.on_window_event(move |event| {
-                    if let WindowEvent::Moved(position) = event {
-                        settings::remember_position(&moved, position.x, position.y);
-                    }
+                pet.on_window_event(move |event| match event {
+                    WindowEvent::Moved(position) => settings::remember_position(&moved, position.x, position.y),
+                    // Alt+F4 and the like would close his window for good while the app ran on;
+                    // he's put away from the tray instead, and the app ends with Quit.
+                    WindowEvent::CloseRequested { api, .. } => api.prevent_close(),
+                    _ => {}
                 });
             }
             input::start(handle);
