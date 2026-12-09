@@ -64,8 +64,9 @@ file on Linux. Opening Deskmate again while it runs brings Tompel back instead o
 second one. Updating or reinstalling keeps the one entry pointing at the app that's there; the
 Windows `.exe` and `.msi` uninstallers remove it, and so does switching the setting off.
 Installed twice, say once from each installer, there's still one entry and one Tompel. The entry
-is for whichever copy last started while no other was running: to move it to another copy, quit
-Deskmate, open that copy, and only then uninstall the first.
+is for whichever copy last started while no other was running. To keep only one of them, quit
+Deskmate, uninstall the other, and then open the one you kept: the `.msi` uninstaller removes the
+entry whichever copy it's for, and opening the copy you kept puts it back.
 
 ### Under Wayland
 
