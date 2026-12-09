@@ -25,8 +25,13 @@ pub fn set(app: &tauri::AppHandle, on: bool) -> Result<(), String> {
 pub fn refresh(app: &tauri::AppHandle, on: bool) {
     #[cfg(not(target_os = "macos"))]
     let _ = system::set(app, on);
+    // macOS keeps the login item pointing at the app wherever it moves, so there's nothing to
+    // refresh when it's on. When it's off, one left from a switch whose saving didn't finish is
+    // taken away; asking macOS first, so nothing is done when there's none.
     #[cfg(target_os = "macos")]
-    let _ = (app, on);
+    if !on {
+        let _ = system::set(app, false);
+    }
 }
 
 #[cfg(windows)]
