@@ -2,6 +2,7 @@ mod desk;
 mod input;
 mod links;
 mod settings;
+mod single_instance;
 
 use tauri::{Manager, RunEvent, WindowEvent};
 
@@ -10,6 +11,12 @@ pub fn run() {
         .manage(settings::Store::default())
         .setup(|app| {
             let handle = app.handle().clone();
+            let summoned = handle.clone();
+            if !single_instance::claim(&handle, move || crate::desk::summon(&summoned)) {
+                // Already running, and now showing him. Leave before saving anything over its
+                // settings: `exit` here skips the app's own way out, which would.
+                std::process::exit(0);
+            }
             *app.state::<settings::Store>().0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) =
                 settings::load(&handle);
             desk::create_tray(app)?;
@@ -34,13 +41,18 @@ pub fn run() {
             input::request_input_access,
             links::open_link,
             desk::open_settings,
+            desk::show_pet_menu,
+            desk::quit,
         ])
         .build(tauri::generate_context!())
         .expect("couldn't start Deskmate")
         .run(|app, event| match event {
             // Closing the settings window leaves Tompel at his desk; only Quit ends the app.
             RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
-            RunEvent::Exit => settings::save(app),
+            RunEvent::Exit => {
+                settings::save(app);
+                single_instance::release(app);
+            }
             _ => {}
         });
 }

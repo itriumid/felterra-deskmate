@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { invoke } from "@tauri-apps/api/core";
   import { emitTo } from "@tauri-apps/api/event";
   import { PalettePicker, ThemeSwitcher } from "@itrium/palettes";
   import { theme } from "#lib/theme.ts";
@@ -199,6 +200,17 @@
     </div>
   </section>
 
+  <section aria-labelledby="leave-heading" class="card">
+    <h2 id="leave-heading">Putting Tompel away</h2>
+    <p>
+      Right-click him for his menu: <strong>Put Tompel away</strong> hides him until you open Deskmate again, and
+      <strong>Quit Deskmate</strong> closes it. Opening Deskmate while it's running brings him back here; it never starts
+      a second Tompel.
+    </p>
+    <div class="buttons">
+      <button onclick={() => invoke("quit")}>Quit Deskmate</button>
+    </div>
+  </section>
 </main>
 
 <style>

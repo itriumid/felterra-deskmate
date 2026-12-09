@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BREAK_LENGTH, Deskmate, MINUTE, Reminders, SECOND, SLEEP_AFTER } from "../src/lib/behavior.ts";
+import { BREAK_LENGTH, Deskmate, MINUTE, Reminders, SECOND, SLEEP_AFTER, WAVE_LENGTH } from "../src/lib/behavior.ts";
 
 /** The same "random" numbers every run. */
 function seeded(seed = 7) {
@@ -173,4 +173,21 @@ test("no break reminders when they're off", () => {
   const reminders = new Reminders(0);
   work(reminders, 0, 90 * MINUTE);
   assert.equal(reminders.due(90 * MINUTE, { ...SEEING, breakMinutes: 0 }), null);
+});
+
+test("he waves goodbye with one paw, even if he was asleep, and then stops", () => {
+  const tompel = new Deskmate(0, seeded());
+  const start = SLEEP_AFTER + MINUTE;
+  assert.ok(tompel.asleep(start));
+  tompel.wave(start);
+  assert.ok(!tompel.asleep(start), "waving wakes him");
+  const paws = new Set();
+  for (let time = start; time < start + WAVE_LENGTH; time += 50) {
+    const pose = tompel.pose(time);
+    assert.equal(pose.leftPaw, "rest");
+    assert.equal(pose.eyes, "happy");
+    paws.add(pose.rightPaw);
+  }
+  assert.deepEqual([...paws].sort(), ["lift", "up"], "the paw swings out and back");
+  assert.ok(!tompel.waving(start + WAVE_LENGTH));
 });

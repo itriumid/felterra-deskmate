@@ -1,16 +1,19 @@
-//! Tompel's window, the settings window, and the tray menu.
+//! Tompel's window, the settings window, and his menus: the tray's, and the one he shows when
+//! he's right-clicked.
 
 use crate::settings;
-use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::TrayIconBuilder;
 use tauri::{
     App, AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder,
+    WebviewWindowBuilder, Window, Wry,
 };
 
 /// Tompel's canvas, in his own pixels: room for him and his desk, and above him for a bubble.
 pub const CANVAS: (u32, u32) = (96, 104);
 const TIMERS: [u32; 5] = [5, 15, 25, 45, 60];
+/// How long he waves goodbye: `WAVE_LENGTH` in behavior.ts, and a moment more to finish.
+const WAVE: std::time::Duration = std::time::Duration::from_millis(1700);
 
 /// Sizes his window for a scale, and keeps it on its screen: his window grows right and down
 /// from where it is, so near an edge it's moved back in, only as far as it has to be.
@@ -88,62 +91,133 @@ fn show_settings(app: &AppHandle) {
         .build();
 }
 
-pub fn create_tray(app: &App) -> tauri::Result<()> {
-    let on_desk = CheckMenuItem::with_id(app, "on-desk", "Tompel on the desk", true, true, None::<&str>)?;
-    let timer_items = TIMERS
+/// The tray menu's "Tompel on the desk", kept so it stays true however he's shown or put away.
+struct OnDesk(CheckMenuItem<Wry>);
+
+/// Shows him, or puts him away until he's brought back from the tray or the app is opened again.
+pub fn set_on_desk(app: &AppHandle, shown: bool) {
+    if let Some(window) = app.get_webview_window("pet") {
+        let _ = if shown { window.show() } else { window.hide() };
+    }
+    if let Some(on_desk) = app.try_state::<OnDesk>() {
+        let _ = on_desk.0.set_checked(shown);
+    }
+}
+
+/// Has him wave goodbye, if he's out to wave, and then does what was asked.
+fn after_goodbye(app: &AppHandle, then: impl FnOnce(&AppHandle) + Send + 'static) {
+    let shown = app.get_webview_window("pet").and_then(|window| window.is_visible().ok()).unwrap_or(false);
+    if !shown || app.emit_to("pet", "goodbye", ()).is_err() {
+        then(app);
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(WAVE);
+        then(&app);
+    });
+}
+
+/// Puts him away, once he's waved.
+fn put_away(app: &AppHandle) {
+    after_goodbye(app, |app| set_on_desk(app, false));
+}
+
+/// Quits, once he's waved.
+fn quit_after_goodbye(app: &AppHandle) {
+    after_goodbye(app, |app| app.exit(0));
+}
+
+/// Someone opened the app while it was already running: they want him, and somewhere to
+/// change things or quit.
+pub fn summon(app: &AppHandle) {
+    set_on_desk(app, true);
+    show_settings(app);
+}
+
+fn timer_menu(app: &AppHandle) -> tauri::Result<Submenu<Wry>> {
+    let items = TIMERS
         .iter()
         .map(|minutes| MenuItem::with_id(app, format!("timer-{minutes}"), format!("{minutes} minutes"), true, None::<&str>))
         .collect::<tauri::Result<Vec<_>>>()?;
-    let timer_references: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> =
-        timer_items.iter().map(|item| item as &dyn tauri::menu::IsMenuItem<tauri::Wry>).collect();
-    let timers = Submenu::with_id_and_items(app, "timers", "Start a timer", true, &timer_references)?;
-    let stop_timer = MenuItem::with_id(app, "timer-stop", "Stop the timer", true, None::<&str>)?;
-    let open = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit Deskmate", true, None::<&str>)?;
+    let references: Vec<&dyn IsMenuItem<Wry>> = items.iter().map(|item| item as &dyn IsMenuItem<Wry>).collect();
+    Submenu::with_id_and_items(app, "timers", "Start a timer", true, &references)
+}
+
+pub fn create_tray(app: &App) -> tauri::Result<()> {
+    let handle = app.handle();
+    let on_desk = CheckMenuItem::with_id(app, "on-desk", "Tompel on the desk", true, true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
         &[
             &on_desk,
             &PredefinedMenuItem::separator(app)?,
-            &timers,
-            &stop_timer,
+            &timer_menu(handle)?,
+            &MenuItem::with_id(app, "timer-stop", "Stop the timer", true, None::<&str>)?,
             &PredefinedMenuItem::separator(app)?,
-            &open,
-            &quit,
+            &MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?,
+            &MenuItem::with_id(app, "quit", "Quit Deskmate", true, None::<&str>)?,
         ],
     )?;
+    app.manage(OnDesk(on_desk));
+    // One handler for every menu: the tray's, and his own when he's right-clicked.
+    app.on_menu_event(on_menu);
 
-    let mut tray = TrayIconBuilder::with_id("deskmate")
-        .tooltip("Felterra: Deskmate")
-        .menu(&menu)
-        .show_menu_on_left_click(true)
-        .on_menu_event(move |app, event| {
-            let id = event.id().as_ref();
-            match id {
-                "on-desk" => {
-                    if let Some(window) = app.get_webview_window("pet") {
-                        let _ = if on_desk.is_checked().unwrap_or(true) { window.show() } else { window.hide() };
-                    }
-                }
-                "timer-stop" => {
-                    let _ = app.emit_to("pet", "timer", 0u32);
-                }
-                "settings" => {
-                    // Off the event loop, which is running this; see `open_settings`.
-                    let app = app.clone();
-                    std::thread::spawn(move || show_settings(&app));
-                }
-                "quit" => app.exit(0),
-                _ => {
-                    if let Some(minutes) = id.strip_prefix("timer-").and_then(|minutes| minutes.parse::<u32>().ok()) {
-                        let _ = app.emit_to("pet", "timer", minutes);
-                    }
-                }
-            }
-        });
+    let mut tray = TrayIconBuilder::with_id("deskmate").tooltip("Felterra: Deskmate").menu(&menu).show_menu_on_left_click(true);
     if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());
     }
     tray.build(app)?;
     Ok(())
+}
+
+/// His own menu, where anyone who right-clicks him finds how to put him away or quit.
+#[tauri::command]
+pub async fn show_pet_menu(app: AppHandle, window: Window) -> Result<(), String> {
+    let menu = (|| {
+        Menu::with_items(
+            &app,
+            &[
+                &timer_menu(&app)?,
+                &MenuItem::with_id(&app, "timer-stop", "Stop the timer", true, None::<&str>)?,
+                &PredefinedMenuItem::separator(&app)?,
+                &MenuItem::with_id(&app, "settings", "Settings…", true, None::<&str>)?,
+                &MenuItem::with_id(&app, "put-away", "Put Tompel away", true, None::<&str>)?,
+                &MenuItem::with_id(&app, "quit", "Quit Deskmate", true, None::<&str>)?,
+            ],
+        )
+    })()
+    .map_err(|error| error.to_string())?;
+    window.popup_menu(&menu).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn quit(app: AppHandle) {
+    quit_after_goodbye(&app);
+}
+
+fn on_menu(app: &AppHandle, event: MenuEvent) {
+    let id = event.id().as_ref();
+    match id {
+        // The tray's check has already flipped by the time this runs.
+        "on-desk" => {
+            let shown = app.try_state::<OnDesk>().is_none_or(|on_desk| on_desk.0.is_checked().unwrap_or(true));
+            if shown { set_on_desk(app, true) } else { put_away(app) }
+        }
+        "put-away" => put_away(app),
+        "timer-stop" => {
+            let _ = app.emit_to("pet", "timer", 0u32);
+        }
+        "settings" => {
+            // Off the event loop, which is running this; see `open_settings`.
+            let app = app.clone();
+            std::thread::spawn(move || show_settings(&app));
+        }
+        "quit" => quit_after_goodbye(app),
+        _ => {
+            if let Some(minutes) = id.strip_prefix("timer-").and_then(|minutes| minutes.parse::<u32>().ok()) {
+                let _ = app.emit_to("pet", "timer", minutes);
+            }
+        }
+    }
 }

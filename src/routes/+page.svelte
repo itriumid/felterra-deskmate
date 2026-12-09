@@ -2,17 +2,17 @@
   // Tompel's window: a see-through canvas with him at his desk, and a speech bubble above him
   // when he has something to say.
   import { onMount } from "svelte";
+  import { invoke } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
   import { cursorPosition, getCurrentWindow } from "@tauri-apps/api/window";
   import { draw, poseKey, WIDTH, HEIGHT } from "#lib/art/tompel.ts";
   import { drawEffects } from "#lib/art/effects.ts";
-  import { Deskmate, MINUTE, Reminders, SECOND } from "#lib/behavior.ts";
+  import { Deskmate, MINUTE, Reminders, SECOND, WAVE_LENGTH } from "#lib/behavior.ts";
   import {
     getInputStatus,
     getSettings,
     onInputStatus,
     onSettingsChanged,
-    openSettings,
     type InputStatus,
     type Settings,
   } from "#lib/settings.ts";
@@ -28,7 +28,7 @@
   let keyboard = $state(false);
   let settings = $state<Settings | null>(null);
   let inputStatus = $state<InputStatus>("starting");
-  let bubble = $state<{ text: string; kind: "timer" | "break" | "permission" } | null>(null);
+  let bubble = $state<{ text: string; kind: "timer" | "break" | "permission" | "goodbye" } | null>(null);
   let timerEnds = $state<number | null>(null);
   let now = $state(Date.now());
 
@@ -61,6 +61,8 @@
   function render(time: number) {
     const pose = deskmate.pose(time);
     if (reducedMotion.matches) pose.tail = 0;
+    // Waving without the swing: his paw stays up.
+    if (reducedMotion.matches && deskmate.waving(time)) pose.rightPaw = "up";
     const key = poseKey(pose);
     const shake = reducedMotion.matches ? 0 : pose.shake;
     // Nothing moved: leave the picture as it is.
@@ -219,6 +221,16 @@
         if (event.payload === "click" && settings?.reactToClicks) deskmate.click(time);
         render(time);
       }),
+      // He's about to be put away, or the app quits: the app waits for him to finish waving.
+      listen("goodbye", () => {
+        const time = Date.now();
+        deskmate.wave(time);
+        bubble = { kind: "goodbye", text: "Bye! See you soon." };
+        render(time);
+        setTimeout(() => {
+          if (bubble?.kind === "goodbye") bubble = null;
+        }, WAVE_LENGTH + 200);
+      }),
       listen<number>("timer", (event) => {
         reminders.startTimer(Date.now(), event.payload);
         timerEnds = reminders.timerEnds;
@@ -257,7 +269,7 @@
   class:keyboard
   oncontextmenu={(event) => {
     event.preventDefault();
-    openSettings();
+    invoke("show_pet_menu");
   }}
 >
   <!-- Read out when he calls, for anyone who can't see his bubble; the countdown stays quiet. -->
@@ -273,7 +285,7 @@
     class="tompel"
     role="button"
     tabindex="0"
-    aria-label="Tompel, a fluffy black and white cat. Press to pet him, drag to move him, right-click for settings."
+    aria-label="Tompel, a fluffy black and white cat. Press to pet him, drag to move him, right-click for his menu."
     onpointerdown={onPointerDown}
     onpointermove={onPointerMove}
     onpointerup={onPointerUp}
