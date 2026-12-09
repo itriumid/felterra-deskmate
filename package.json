@@ -1,6 +1,6 @@
 {
   "name": "felterra-deskmate",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Tompel, from Felterra, keeps you company at your desk: he types when you type, and gets up to things when you don't",
   "type": "module",
   "imports": {
