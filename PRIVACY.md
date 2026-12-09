@@ -29,7 +29,9 @@ left, right, up, down or ahead. The position itself goes nowhere.
 ## What Deskmate keeps
 
 One file, `settings.json`, in the app's configuration folder: Tompel's size, what he reacts to,
-your break reminder, and where you left his window. Nothing else is written anywhere.
+your break reminder, and where you left his window. And the settings window's light or dark
+theme and color palette, which it keeps in its own local storage as `deskmate:theme` and
+`deskmate:palette`. Nothing else is written anywhere.
 
 ## What Deskmate sends
 
