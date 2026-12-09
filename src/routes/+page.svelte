@@ -39,7 +39,12 @@
   const art = () => (small ? ARTS.small : ARTS.big);
   let inputStatus = $state<InputStatus>("starting");
   /** What he has to say. A note about permission or an update gives way to a reminder. */
-  let bubble = $state<{ text: string; kind: "timer" | "break" | "permission" | "update" | "goodbye" } | null>(null);
+  type Bubble = { text: string; kind: "timer" | "break" | "permission" | "update" | "goodbye" };
+  let bubble = $state<Bubble | null>(null);
+  // What he was saying when he began waving goodbye, to say again after, and which goodbye is the
+  // last, so only its wave ending brings it back.
+  let afterGoodbye: Bubble | null = null;
+  let goodbyes = 0;
   let timerEnds = $state<number | null>(null);
   let now = $state(Date.now());
 
@@ -248,21 +253,26 @@
       }),
       // He's about to be put away, or the app quits: the app waits for him to finish waving.
       // What he was saying comes back after, so a timer that's gone off is still there when he's
-      // brought back, unless he's had something newer to say meanwhile.
+      // brought back, unless he's had something newer to say meanwhile. Only the last goodbye's
+      // wave ending brings it back, and a goodbye during a goodbye keeps what the first saved.
       listen("goodbye", () => {
         const time = Date.now();
-        const saying = bubble?.kind === "goodbye" ? null : bubble;
+        const goodbye = ++goodbyes;
+        if (bubble?.kind !== "goodbye") afterGoodbye = bubble;
         deskmate.wave(time);
         bubble = { kind: "goodbye", text: "Bye! See you soon." };
         render(time);
         setTimeout(() => {
-          if (bubble?.kind === "goodbye") bubble = saying;
+          if (goodbye !== goodbyes) return;
+          if (bubble?.kind === "goodbye") bubble = afterGoodbye;
+          afterGoodbye = null;
         }, WAVE_LENGTH + 200);
       }),
       listen<number>("timer", (event) => {
         reminders.startTimer(Date.now(), event.payload);
         timerEnds = reminders.timerEnds;
         if (bubble?.kind === "timer") bubble = null;
+        if (afterGoodbye?.kind === "timer") afterGoodbye = null;
       }),
       onSettingsChanged((changed) => (settings = changed)),
       getCurrentWindow().onMoved(() => void trackWindow()),
