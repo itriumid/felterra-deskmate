@@ -47,8 +47,14 @@ pub fn place_pet(app: &AppHandle) {
     let _ = window.show();
 }
 
+/// Asynchronous, so it runs off the event loop: making a window from a synchronous command, or
+/// from the event loop's own thread, can deadlock on Windows.
 #[tauri::command]
-pub fn open_settings(app: AppHandle) {
+pub async fn open_settings(app: AppHandle) {
+    show_settings(&app);
+}
+
+fn show_settings(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("settings") {
         let _ = window.unminimize();
         let _ = window.show();
@@ -56,7 +62,7 @@ pub fn open_settings(app: AppHandle) {
         return;
     }
     // Made when it's opened and closed for good when it's closed, so it costs nothing between.
-    let _ = WebviewWindowBuilder::new(&app, "settings", WebviewUrl::App("settings".into()))
+    let _ = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings".into()))
         .title("Deskmate settings")
         .inner_size(440.0, 640.0)
         .min_inner_size(380.0, 420.0)
@@ -104,7 +110,11 @@ pub fn create_tray(app: &App) -> tauri::Result<()> {
                 "timer-stop" => {
                     let _ = app.emit_to("pet", "timer", 0u32);
                 }
-                "settings" => open_settings(app.clone()),
+                "settings" => {
+                    // Off the event loop, which is running this; see `open_settings`.
+                    let app = app.clone();
+                    std::thread::spawn(move || show_settings(&app));
+                }
                 "quit" => app.exit(0),
                 _ => {
                     if let Some(minutes) = id.strip_prefix("timer-").and_then(|minutes| minutes.parse::<u32>().ok()) {
