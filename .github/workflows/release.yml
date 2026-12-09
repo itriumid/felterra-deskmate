@@ -60,17 +60,23 @@ jobs:
       # Created once here rather than by each build job, which would race to create it and could
       # leave duplicate drafts. The ID comes from the creation response itself: a draft that was
       # just created doesn't reliably show up in the release list yet, and a missing ID makes
-      # the build jobs skip uploading while still passing.
+      # the build jobs skip uploading while still passing. A rerun finds the draft its first run
+      # made and carries on with it, as GitHub refuses a second draft for the same tag. Only a
+      # pushed tag makes one: a manual run is a dry run, even when it's started on a tag.
       - name: Create the draft release
         id: release
-        if: github.ref_type == 'tag'
+        if: github.event_name == 'push' && github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          id=$(gh api --method POST "repos/$GITHUB_REPOSITORY/releases" \
-            -f tag_name="$TAG" -f name="Felterra: Deskmate $TAG" -F draft=true -F generate_release_notes=true \
-            --jq .id)
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+            --jq ".[] | select(.draft and .tag_name == \"$TAG\") | .id" | head -n 1)
+          if [ -z "$id" ]; then
+            id=$(gh api --method POST "repos/$GITHUB_REPOSITORY/releases" \
+              -f tag_name="$TAG" -f name="Felterra: Deskmate $TAG" -F draft=true -F generate_release_notes=true \
+              --jq .id)
+          fi
           if ! [[ "$id" =~ ^[0-9]+$ ]]; then
             echo "::error::Creating the draft release returned no ID."
             exit 1
@@ -175,6 +181,12 @@ jobs:
           fi
           # By release ID, like tauri-action: looking the draft up by its tag isn't reliable.
           name="Felterra.Deskmate_${TAG#v}_${ARCH}-portable.exe"
+          # A rerun replaces the file its first run uploaded: GitHub refuses a second of a name.
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" --paginate \
+            --jq ".[] | select(.name == \"$name\") | .id")
+          if [ -n "$existing" ]; then
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$existing"
+          fi
           curl --fail-with-body --silent --show-error --retry 3 \
             -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream" \
             --data-binary "@$BINARY" \
@@ -186,7 +198,7 @@ jobs:
   verify:
     name: Check the release has every installer
     needs: [prepare, build]
-    if: github.ref_type == 'tag'
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
