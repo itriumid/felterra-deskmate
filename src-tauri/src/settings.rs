@@ -12,6 +12,9 @@ pub const SCALES: std::ops::RangeInclusive<u32> = 1..=5;
 pub struct Settings {
     /// How many screen pixels each of Tompel's pixels takes, from 1 to 5.
     pub scale: u32,
+    /// Whether he's drawn small instead, to sit inside the taskbar; `scale` is kept for when
+    /// he's back to a size of his own.
+    pub taskbar_size: bool,
     pub react_to_typing: bool,
     pub react_to_clicks: bool,
     pub follow_cursor: bool,
@@ -30,6 +33,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             scale: 3,
+            taskbar_size: false,
             react_to_typing: true,
             react_to_clicks: true,
             follow_cursor: true,

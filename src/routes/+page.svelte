@@ -6,7 +6,7 @@
   import { getVersion } from "@tauri-apps/api/app";
   import { listen } from "@tauri-apps/api/event";
   import { cursorPosition, getCurrentWindow } from "@tauri-apps/api/window";
-  import { draw, poseKey, WIDTH, HEIGHT } from "#lib/art/tompel.ts";
+  import { draw, drawSmall, poseKey, WIDTH, HEIGHT, SMALL_WIDTH, SMALL_HEIGHT, type Pose } from "#lib/art/tompel.ts";
   import { drawEffects } from "#lib/art/effects.ts";
   import { Deskmate, MINUTE, Reminders, SECOND, WAVE_LENGTH } from "#lib/behavior.ts";
   import { newerVersion } from "#lib/updates.ts";
@@ -20,16 +20,23 @@
     type Settings,
   } from "#lib/settings.ts";
 
-  /** His canvas: his own picture, with room above it for effects and his bubble. */
-  const CANVAS_WIDTH = WIDTH;
-  const CANVAS_HEIGHT = HEIGHT + 24;
-  const SPRITE_TOP = 24;
+  /**
+   * His canvas: his own picture, with room above it for effects. Big, it fills his window and his
+   * bubble goes over the room above him; small, for the taskbar, it sits at the bottom of a
+   * window with room of its own for the bubble.
+   */
+  const ARTS = {
+    big: { width: WIDTH, height: HEIGHT, top: 24, draw: (pose: Pose) => draw(pose) },
+    small: { width: SMALL_WIDTH, height: SMALL_HEIGHT, top: 12, draw: drawSmall },
+  };
 
   let canvas: HTMLCanvasElement;
   let bubbleButton = $state<HTMLButtonElement | null>(null);
   /** Whether he was last reached with the keyboard, the only time his focus ring is drawn. */
   let keyboard = $state(false);
   let settings = $state<Settings | null>(null);
+  const small = $derived(settings?.taskbarSize ?? false);
+  const art = () => (small ? ARTS.small : ARTS.big);
   let inputStatus = $state<InputStatus>("starting");
   /** What he has to say. A note about permission or an update gives way to a reminder. */
   let bubble = $state<{ text: string; kind: "timer" | "break" | "permission" | "update" | "goodbye" } | null>(null);
@@ -48,12 +55,13 @@
   const frames = new Map<string, ImageData>();
   const reminders = new Reminders(Date.now());
 
-  function frame(key: string, pose: Parameters<typeof draw>[0]) {
+  function frame(key: string, pose: Pose) {
     let image = frames.get(key);
     if (!image) {
       // A few hundred poses at most; start over rather than grow without end.
       if (frames.size > 400) frames.clear();
-      image = new ImageData(draw(pose), WIDTH, HEIGHT);
+      const { width, height, draw } = art();
+      image = new ImageData(draw(pose), width, height);
       frames.set(key, image);
     }
     return image;
@@ -67,8 +75,15 @@
     if (reducedMotion.matches) pose.tail = 0;
     // Waving without the swing: his paw stays up.
     if (reducedMotion.matches && deskmate.waving(time)) pose.rightPaw = "up";
-    const key = poseKey(pose);
+    const { width, height, top } = art();
+    const key = `${small ? "small" : "big"}|${poseKey(pose)}`;
     const shake = reducedMotion.matches ? 0 : pose.shake;
+    // A new size: setting it clears the canvas, so he's drawn again whatever he's doing.
+    if (canvas.width !== width || canvas.height !== height + top) {
+      canvas.width = width;
+      canvas.height = height + top;
+      lastKey = "";
+    }
     // Nothing moved: leave the picture as it is.
     if (key === lastKey && shake === lastShake && deskmate.effects.length === 0 && lastEffects === 0) return;
     lastKey = key;
@@ -76,9 +91,9 @@
     lastEffects = deskmate.effects.length;
     const context = canvas.getContext("2d");
     if (!context) return;
-    context.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-    context.putImageData(frame(key, pose), shake, SPRITE_TOP);
-    if (!reducedMotion.matches) drawEffects(context, deskmate.effects, time);
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.putImageData(frame(key, pose), shake, top);
+    if (!reducedMotion.matches) drawEffects(context, deskmate.effects, time, { small, top });
   }
 
   function tick() {
@@ -139,11 +154,12 @@
   }
   /** Whether a point in his window, in its own pixels, is on one of his. */
   function onTompelAt(clientX: number, clientY: number) {
+    const { width, height, top } = art();
     const bounds = canvas.getBoundingClientRect();
-    const x = Math.floor(((clientX - bounds.left) / bounds.width) * CANVAS_WIDTH) - lastShake;
-    const y = Math.floor(((clientY - bounds.top) / bounds.height) * CANVAS_HEIGHT) - SPRITE_TOP;
+    const x = Math.floor(((clientX - bounds.left) / bounds.width) * width) - lastShake;
+    const y = Math.floor(((clientY - bounds.top) / bounds.height) * (height + top)) - top;
     const image = frames.get(lastKey);
-    return !!image && x >= 0 && x < WIDTH && y >= 0 && y < HEIGHT && image.data[(y * WIDTH + x) * 4 + 3] > 0;
+    return !!image && x >= 0 && x < width && y >= 0 && y < height && image.data[(y * width + x) * 4 + 3] > 0;
   }
   function onKeyDown(event: KeyboardEvent) {
     if (event.key === "Enter" || event.key === " ") deskmate.pet(Date.now());
@@ -202,9 +218,13 @@
           getCurrentWindow().outerPosition(),
           getCurrentWindow().outerSize(),
         ]);
-        const headX = position.x + size.width * (48 / CANVAS_WIDTH);
-        const headY = position.y + size.height * ((SPRITE_TOP + 34) / CANVAS_HEIGHT);
-        const reach = size.width * 0.4;
+        // His head is in the middle of his canvas, a little under halfway down his picture.
+        const { height, top } = art();
+        const bounds = canvas.getBoundingClientRect();
+        const ratio = size.width / window.innerWidth;
+        const headX = position.x + (bounds.left + bounds.width / 2) * ratio;
+        const headY = position.y + (bounds.top + ((top + height * 0.42) / (height + top)) * bounds.height) * ratio;
+        const reach = bounds.width * ratio * 0.4;
         const direction = (from: number) => (Math.abs(from) < reach ? 0 : Math.sign(from));
         deskmate.lookAt([direction(cursor.x - headX), direction(cursor.y - headY)]);
       } catch {
@@ -287,6 +307,7 @@
 <main
   class="desk"
   class:keyboard
+  class:small
   oncontextmenu={(event) => {
     event.preventDefault();
     invoke("show_pet_menu");
@@ -311,7 +332,7 @@
     onpointerup={onPointerUp}
     onkeydown={onKeyDown}
   >
-    <canvas bind:this={canvas} width={CANVAS_WIDTH} height={CANVAS_HEIGHT} aria-hidden="true"></canvas>
+    <canvas bind:this={canvas} width={WIDTH} height={HEIGHT + 24} aria-hidden="true"></canvas>
   </div>
 </main>
 
@@ -329,6 +350,17 @@
     height: 100%;
     outline: none;
     border-radius: 8px;
+  }
+
+  /* The taskbar size: his canvas, one screen pixel to each of his, at the bottom in the middle. */
+  .small .tompel {
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    width: 48px;
+    height: 52px;
+    transform: translateX(-50%);
+    border-radius: 4px;
   }
 
   /* Inside his window, which would cut off an outline drawn around it; dark and light, so it
@@ -397,8 +429,8 @@
     outline-offset: 2px;
   }
 
-  /* Tiny, sized to sit on the taskbar: the same bubble, smaller, so it still fits his window. */
-  @media (max-width: 160px) {
+  /* Tiny: the same bubble, smaller, so it still fits his window. */
+  @media (max-width: 120px) {
     .bubble {
       width: 98%;
       padding: 2px 4px;

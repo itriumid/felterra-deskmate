@@ -9,9 +9,16 @@
 //
 // Every pose is drawn from scratch by `draw`, which is fast enough to run once per new pose; the
 // page keeps what it has drawn.
+//
+// `drawSmall` draws him at half the size, to sit on a taskbar: the same shapes, each pixel taking
+// whatever is at the middle of the four it stands for, then outlined at its own size, and his face
+// drawn anew in fewer pixels, as shrinking his eyes and whiskers would only blur them away.
 
 export const WIDTH = 96;
 export const HEIGHT = 80;
+/** The small Tompel's size: half his own each way. */
+export const SMALL_WIDTH = WIDTH / 2;
+export const SMALL_HEIGHT = HEIGHT / 2;
 
 type Color = readonly [number, number, number];
 type Shades = readonly [Color, Color, Color];
@@ -207,20 +214,33 @@ interface Part {
  * the parts named, as the app icon does with his head.
  */
 export function draw(pose: Pose = RESTING, only?: readonly string[]): Uint8ClampedArray<ArrayBuffer> {
-  const owner = new Int16Array(WIDTH * HEIGHT).fill(-1);
-  const color: (Color | null)[] = new Array(WIDTH * HEIGHT).fill(null);
+  return render(pose, only, false);
+}
+
+/** Draws the small Tompel in a pose: `SMALL_WIDTH` by `SMALL_HEIGHT` pixels of RGBA. */
+export function drawSmall(pose: Pose = RESTING): Uint8ClampedArray<ArrayBuffer> {
+  return render(pose, undefined, true);
+}
+
+function render(pose: Pose, only: readonly string[] | undefined, small: boolean): Uint8ClampedArray<ArrayBuffer> {
+  const [width, height] = small ? [SMALL_WIDTH, SMALL_HEIGHT] : [WIDTH, HEIGHT];
+  // Where a pixel's middle falls among his own pixels: small pixels stand for two by two of them.
+  // The shapes add half a pixel themselves.
+  const sample = (at: number) => (small ? at * 2 + 0.5 : at);
+  const owner = new Int16Array(width * height).fill(-1);
+  const color: (Color | null)[] = new Array(width * height).fill(null);
   const parts: Part[] = [];
   const add = (name: string, mask: Mask, paint: (x: number, y: number) => Color | null) => {
     if (only && !only.includes(name)) return;
     const index = parts.length;
     parts.push({ name });
-    for (let y = 0; y < HEIGHT; y++) {
-      for (let x = 0; x < WIDTH; x++) {
-        if (!mask(x, y)) continue;
-        const painted = paint(x, y);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        if (!mask(sample(x), sample(y))) continue;
+        const painted = paint(sample(x), sample(y));
         if (!painted) continue;
-        owner[y * WIDTH + x] = index;
-        color[y * WIDTH + x] = painted;
+        owner[y * width + x] = index;
+        color[y * width + x] = painted;
       }
     }
   };
@@ -371,7 +391,8 @@ export function draw(pose: Pose = RESTING, only?: readonly string[]): Uint8Clamp
   const collarTop = (x: number) => 46 + drop + 1.6 * (1 - ((x + 0.5 - 48) / 11) ** 2);
   add(
     "collar",
-    (x, y) => Math.abs(x + 0.5 - 48) < 11 && y >= collarTop(x) && y < collarTop(x) + 3,
+    // Four of his pixels deep when small, so it's still two rows, not one lost to its outline.
+    (x, y) => Math.abs(x + 0.5 - 48) < 11 && y >= collarTop(x) - (small ? 0.5 : 0) && y < collarTop(x) + (small ? 3.5 : 3),
     (x, y) => {
       const row = y - Math.floor(collarTop(x));
       if (row === 1 && x % 3 === 0) return COLORS.white[2];
@@ -432,12 +453,19 @@ export function draw(pose: Pose = RESTING, only?: readonly string[]): Uint8Clamp
   for (const paw of pawParts) if (paw.raised) add(paw.name, paw.mask, paw.paint);
 
   // The outline: every edge of a part against nothing, or against a part behind it.
-  const at = (x: number, y: number) => (x < 0 || y < 0 || x >= WIDTH || y >= HEIGHT ? -1 : owner[y * WIDTH + x]);
-  const together: Record<string, string> = { head: "face", ears: "face", "left paw": "paw", "right paw": "paw" };
-  const out = new Uint8ClampedArray(WIDTH * HEIGHT * 4);
-  for (let y = 0; y < HEIGHT; y++) {
-    for (let x = 0; x < WIDTH; x++) {
-      const index = y * WIDTH + x;
+  const at = (x: number, y: number) => (x < 0 || y < 0 || x >= width || y >= height ? -1 : owner[y * width + x]);
+  const together: Record<string, string> = {
+    head: "face",
+    ears: "face",
+    "left paw": "paw",
+    "right paw": "paw",
+    // Small, an outline between them would leave no collar at all.
+    ...(small ? { collar: "neck", bell: "neck", ruff: "neck" } : {}),
+  };
+  const out = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const index = y * width + x;
       const mine = owner[index];
       let painted = color[index];
       if (mine >= 0) {
@@ -457,12 +485,12 @@ export function draw(pose: Pose = RESTING, only?: readonly string[]): Uint8Clamp
           if (other === mine || other > mine) continue;
           const otherName = other >= 0 ? parts[other].name : "";
           if (together[name] && together[name] === together[otherName]) continue;
-          const neighbor = other >= 0 ? color[(y + dy) * WIDTH + x + dx] : null;
+          const neighbor = other >= 0 ? color[(y + dy) * width + x + dx] : null;
           const whiteOnWhite = COLORS.white.includes(own as never) && COLORS.white.includes(neighbor as never);
           // A resting leg tucks under his ruff, but the paw at its end keeps its outline, or it
           // would vanish into his white chest.
           const paw = pawParts.find((part) => part.name === name);
-          const tucked = name === "ruff" || (paw !== undefined && !paw.raised && !paw.foot(x, y));
+          const tucked = name === "ruff" || (paw !== undefined && !paw.raised && !paw.foot(sample(x), sample(y)));
           // His haunches grow out of his black sides, so black on black is edged in shadow too.
           const blackOnBlack = COLORS.black.includes(own as never) && COLORS.black.includes(neighbor as never);
           const soft = (whiteOnWhite && tucked && otherName !== "head") || (blackOnBlack && name === "haunches");
@@ -475,8 +503,12 @@ export function draw(pose: Pose = RESTING, only?: readonly string[]): Uint8Clamp
     }
   }
   const set = (x: number, y: number, painted: Color) => {
-    if (x >= 0 && y >= 0 && x < WIDTH && y < HEIGHT) out.set([...painted, 255], (y * WIDTH + x) * 4);
+    if (x >= 0 && y >= 0 && x < width && y < height) out.set([...painted, 255], (y * width + x) * 4);
   };
+  if (small) {
+    drawSmallFace(pose, set, (x, y) => owner[y * width + x] === -1);
+    return out;
+  }
 
   // Toes.
   for (const foot of pawFeet) {
@@ -566,4 +598,67 @@ export function draw(pose: Pose = RESTING, only?: readonly string[]): Uint8Clamp
     }
   }
   return out;
+}
+
+/**
+ * The small Tompel's face, drawn by hand at his size: eyes four pixels square with a pupil that
+ * follows his look, a pink nose, his mouth, the spot he's named for, blush, and a whisker or two
+ * out past his cheeks. Mirrored about the line between columns 23 and 24, as the big face is about
+ * 47 and 48.
+ */
+function drawSmallFace(pose: Pose, set: (x: number, y: number, painted: Color) => void, bare: (x: number, y: number) => boolean) {
+  const drop = Math.round(pose.head / 2);
+  const pair = (offset: number, y: number, painted: Color) => {
+    set(23 - offset, y, painted);
+    set(24 + offset, y, painted);
+  };
+  const eyeTop = 15 + drop;
+  const [lookX, lookY] = [clampUnit(pose.look[0]), clampUnit(pose.look[1])];
+  for (const eyeLeft of [18, 26]) {
+    if (pose.eyes === "closed" || pose.eyes === "happy") {
+      const curve = pose.eyes === "happy" ? [[0, 2], [1, 1], [2, 1], [3, 2]] : [[0, 1], [1, 2], [2, 2], [3, 1]];
+      for (const [dx, dy] of curve) set(eyeLeft + dx, eyeTop + dy, COLORS.outline);
+      continue;
+    }
+    const shape = [".kk.", "kggk", "kggk", ".kk."];
+    for (let row = 0; row < 4; row++) {
+      for (let column = 0; column < 4; column++) {
+        const cell = shape[row][column];
+        if (cell === ".") continue;
+        let painted: Color = cell === "k" ? COLORS.outline : row === 1 ? COLORS.eye : COLORS.eyeLight;
+        // A pupil a pixel wide, toward the side he's looking, or toward his nose looking ahead.
+        const pupilColumn = lookX < 0 ? 1 : lookX > 0 ? 2 : eyeLeft < 24 ? 2 : 1;
+        const pupilRow = lookY < 0 ? 1 : 2;
+        if (cell === "g" && column === pupilColumn && (row === pupilRow || lookY === 0)) painted = COLORS.pupil;
+        if (pose.eyes === "half" && row <= 1) painted = row === 1 ? COLORS.outline : COLORS.white[1];
+        set(eyeLeft + column, eyeTop + row, painted);
+      }
+    }
+  }
+
+  const noseTop = 19 + drop;
+  pair(0, noseTop, COLORS.pink);
+  if (pose.mouth === "open" || pose.mouth === "tongue") {
+    pair(0, noseTop + 1, COLORS.outline);
+    pair(0, noseTop + 2, pose.mouth === "tongue" ? COLORS.pink : COLORS.pinkDeep);
+    pair(1, noseTop + 2, COLORS.outline);
+  } else {
+    pair(1, noseTop + 1, COLORS.outline);
+  }
+  // The spot he's named for, by his mouth on his left.
+  set(26, noseTop + 1, COLORS.black[0]);
+  pair(5, noseTop, COLORS.blush);
+  for (const [x0, y0, x1, y1] of [
+    [14, 18, 9, 17],
+    [14, 20, 9, 21],
+    [33, 18, 38, 17],
+    [33, 20, 38, 21],
+  ]) {
+    const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+    for (let step = 0; step <= steps; step++) {
+      const x = Math.round(x0 + ((x1 - x0) * step) / steps);
+      const y = Math.round(y0 + drop + ((y1 - y0) * step) / steps);
+      if (bare(x, y) || step > 1) set(x, y, COLORS.whisker);
+    }
+  }
 }

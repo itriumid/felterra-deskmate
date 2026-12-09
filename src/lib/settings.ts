@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 /** Mirrors `Settings` in src-tauri/src/settings.rs. */
 export interface Settings {
   scale: number;
+  taskbarSize: boolean;
   reactToTyping: boolean;
   reactToClicks: boolean;
   followCursor: boolean;

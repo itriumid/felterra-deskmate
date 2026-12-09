@@ -55,34 +55,51 @@ const built = Object.fromEntries(
   Object.entries(STAMPS).map(([kind, stamp]) => [kind, build(stamp.rows, stamp.fill)]),
 ) as Record<EffectKind, Stamp>;
 
-/** Draws every effect still running onto a canvas of Tompel's pixels. */
-export function drawEffects(context: CanvasRenderingContext2D, effects: Effect[], now: number) {
+/**
+ * Where the effects go: on the big Tompel's canvas as they're given, or on the small one's, where
+ * every place and distance is halved and its picture starts `top` rows down rather than 24.
+ */
+export interface Placement {
+  small: boolean;
+  top: number;
+}
+const BIG: Placement = { small: false, top: 24 };
+
+/**
+ * Draws every effect still running onto a canvas of Tompel's pixels. The stamps stay their own
+ * size on the small Tompel: halved, they'd be gone.
+ */
+export function drawEffects(context: CanvasRenderingContext2D, effects: Effect[], now: number, placement = BIG) {
+  const scale = placement.small ? 0.5 : 1;
+  const x = (at: number) => at * scale;
+  const y = (at: number) => (at - BIG.top) * scale + placement.top;
   for (const effect of effects) {
     const age = (now - effect.from) / EFFECT_LIFETIME[effect.kind];
     if (age < 0 || age >= 1) continue;
     if (effect.kind === "dust") {
       // A puff either side of the paw, blown outward, with a burst of lines above in a frenzy.
       const stamp = built.dust;
-      const size = effect.big ? 2 : 1;
-      const spread = Math.round(4 + age * (effect.big ? 10 : 6));
-      const top = Math.round(effect.y - stamp.height * size - age * 2);
-      blit(context, stamp, Math.round(effect.x - spread - stamp.width * size), top, size);
-      blit(context, stamp, Math.round(effect.x + spread), top, size);
+      const size = effect.big && !placement.small ? 2 : 1;
+      const spread = Math.round((4 + age * (effect.big ? 10 : 6)) * scale);
+      const top = Math.round(y(effect.y) - stamp.height * size - age * 2 * scale);
+      blit(context, stamp, Math.round(x(effect.x) - spread - stamp.width * size), top, size);
+      blit(context, stamp, Math.round(x(effect.x) + spread), top, size);
       if (effect.big && age < 0.6) {
         context.fillStyle = `rgb(${COLORS.white[2].join(" ")})`;
         for (const [dx, dy] of [[-6, -10], [0, -13], [6, -10]]) {
-          context.fillRect(Math.round(effect.x + dx), Math.round(effect.y + dy), 1, 3);
+          context.fillRect(Math.round(x(effect.x) + dx * scale), Math.round(y(effect.y) + dy * scale), 1, placement.small ? 2 : 3);
         }
       }
       continue;
     }
     const stamp = built[effect.kind];
     // Zs and notes drift up and to the side; hearts float straight up.
-    const drift = effect.kind === "heart" ? 0 : Math.round(age * 10);
-    const rise = Math.round(age * (effect.kind === "z" ? 16 : 12));
-    // A Z grows as it rises, the way a cartoon snore does.
-    const size = effect.kind === "z" && age > 0.5 ? 2 : 1;
-    blit(context, stamp, Math.round(effect.x + drift), Math.round(effect.y - rise), size);
+    const drift = effect.kind === "heart" ? 0 : Math.round(age * 10 * scale);
+    const rise = Math.round(age * (effect.kind === "z" ? 16 : 12) * scale);
+    // A Z grows as it rises, the way a cartoon snore does; not on the small Tompel, where it would
+    // be as big as his head.
+    const size = effect.kind === "z" && age > 0.5 && !placement.small ? 2 : 1;
+    blit(context, stamp, Math.round(x(effect.x) + drift), Math.round(y(effect.y) - rise), size);
   }
 }
 

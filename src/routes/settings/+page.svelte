@@ -16,13 +16,17 @@
     type Settings,
   } from "#lib/settings.ts";
 
+  /** His sizes: drawn small for the taskbar, or his own picture with each pixel `scale` across. */
   const SIZES = [
+    { scale: 0, label: "Taskbar" },
     { scale: 1, label: "Tiny" },
     { scale: 2, label: "Small" },
     { scale: 3, label: "Medium" },
     { scale: 4, label: "Large" },
     { scale: 5, label: "Huge" },
   ];
+  const sizeOf = (settings: Settings) => (settings.taskbarSize ? 0 : settings.scale);
+  const chooseSize = (scale: number) => change(scale === 0 ? { taskbarSize: true } : { taskbarSize: false, scale });
   const REMINDERS = [0, 25, 50, 90];
   const TIMERS = [5, 15, 25, 45, 60];
 
@@ -119,19 +123,22 @@
       <h2 id="size-heading">Size</h2>
       <div class="segmented" role="radiogroup" aria-labelledby="size-heading">
         {#each SIZES as size (size.scale)}
-          <label class:selected={settings.scale === size.scale}>
+          <label class:selected={sizeOf(settings) === size.scale}>
             <input
               type="radio"
               name="size"
               value={size.scale}
-              checked={settings.scale === size.scale}
-              onchange={() => change({ scale: size.scale })}
+              checked={sizeOf(settings) === size.scale}
+              onchange={() => chooseSize(size.scale)}
             />
             {size.label}
           </label>
         {/each}
       </div>
-      <p class="muted">Tiny fits on the taskbar: drag him down onto it.</p>
+      <p class="muted">
+        Taskbar draws him small enough to sit inside it. Right-click him and choose Sit on the taskbar to put him
+        there.
+      </p>
     </section>
 
     <section aria-labelledby="notice-heading">
@@ -349,6 +356,7 @@
 
   .segmented {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-1);
     background: var(--surface);
     border: 1px solid var(--border);

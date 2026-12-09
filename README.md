@@ -7,8 +7,8 @@ company at your desk. He sits on top of your other windows, and when you type, h
 he kneads when you type slowly, stomps at an ordinary pace, and goes into a frenzy when you're
 flying. When you click, his ears twitch. When you stop, he finds things to
 do: he looks about, washes his face, yawns, and after a few quiet minutes he dozes off until you
-come back. Pet him by clicking him, and drag him anywhere; on the Tiny size he fits on the
-taskbar, and Sit on the taskbar in his menu puts him there. Right-click him for his menu, which is also where he's put away or quit. Clicks
+come back. Pet him by clicking him, and drag him anywhere. At the Taskbar size he's drawn
+small enough to sit inside the taskbar, and Sit on the taskbar in his menu puts him there. Right-click him for his menu, which is also where he's put away or quit. Clicks
 anywhere he hasn't drawn go through to whatever's behind him.
 
 He also keeps time for you:

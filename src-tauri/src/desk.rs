@@ -11,13 +11,21 @@ use tauri::{
 
 /// Tompel's canvas, in his own pixels: room for him and his desk, and above him for a bubble.
 pub const CANVAS: (u32, u32) = (96, 104);
+/// His window at the taskbar size, in logical pixels: the small Tompel (48 by 40) at the bottom,
+/// in the middle, and room above him for his bubble, which needs more than he does. What he
+/// hasn't drawn lets clicks through, so the room costs nothing.
+pub const TASKBAR_WINDOW: (u32, u32) = (168, 100);
 const TIMERS: [u32; 5] = [5, 15, 25, 45, 60];
 /// How long he waves goodbye: `WAVE_LENGTH` in behavior.ts, and a moment more to finish.
 const WAVE: std::time::Duration = std::time::Duration::from_millis(1700);
 
 /// His window's size for his settings, in logical pixels.
 pub fn pet_size(settings: &settings::Settings) -> (u32, u32) {
-    (CANVAS.0 * settings.scale, CANVAS.1 * settings.scale)
+    if settings.taskbar_size {
+        TASKBAR_WINDOW
+    } else {
+        (CANVAS.0 * settings.scale, CANVAS.1 * settings.scale)
+    }
 }
 
 /// Where a window of `old` size at `position` goes when it becomes `new` size, so that the middle
@@ -266,14 +274,15 @@ mod tests {
     fn his_window_fits_his_size() {
         let medium = settings::Settings { scale: 3, ..settings::Settings::default() };
         assert_eq!(pet_size(&medium), (288, 312));
-        let tiny = settings::Settings { scale: 1, ..medium };
-        assert_eq!(pet_size(&tiny), (96, 104));
+        let taskbar = settings::Settings { taskbar_size: true, ..medium };
+        assert_eq!(pet_size(&taskbar), TASKBAR_WINDOW);
     }
 
     #[test]
     fn resizing_keeps_his_feet_where_they_were() {
-        // Medium down to Tiny and back: the bottom stays at 1212 and the middle at 244 both ways.
-        assert_eq!(anchored((100, 900), (288, 312), (96, 104)), (196, 1108));
-        assert_eq!(anchored((196, 1108), (96, 104), (288, 312)), (100, 900));
+        // Medium down to the taskbar size and back: the bottom stays at 1212 and the middle at
+        // 244 both ways.
+        assert_eq!(anchored((100, 900), (288, 312), (168, 100)), (160, 1112));
+        assert_eq!(anchored((160, 1112), (168, 100), (288, 312)), (100, 900));
     }
 }
