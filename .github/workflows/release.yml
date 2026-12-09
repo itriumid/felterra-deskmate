@@ -144,68 +144,79 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Only a draft's files are replaced. Rerunning a build after the release was published would
-      # otherwise swap its installers under the people downloading them.
-      - name: Check the release is still a draft
-        if: needs.prepare.outputs.release-id != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_ID: ${{ needs.prepare.outputs.release-id }}
-        run: |
-          if [ "$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --jq .draft)" != "true" ]; then
-            echo "::error::This release is already published, so its files are left alone."
-            exit 1
-          fi
-
       # No Rust cache here on purpose: a release is built from a clean slate, so nothing a
       # pull request's cache picked up can end up inside a shipped installer.
-      - name: Build and upload the installers
+      - name: Build the installers
+        id: build
         uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
         env:
           GITHUB_TOKEN: ${{ github.token }}
         with:
-          # Empty on a manual run, which makes the action build without uploading to a release.
-          releaseId: ${{ needs.prepare.outputs.release-id }}
           args: ${{ matrix.arguments }}
           # Deskmate has no auto-updater, so there's no update manifest to publish.
           uploadUpdaterJson: false
           uploadWorkflowArtifacts: ${{ github.event_name == 'workflow_dispatch' }}
 
-      # The bare executable, for running Deskmate without installing it. tauri-action can upload it
-      # (uploadPlainBinary), but names it without the version and uploads a bare binary for macOS
-      # and Linux too, where it isn't runnable on its own; so it's renamed and uploaded here.
-      - name: Upload the portable executable
+      # The bare executable, for running Deskmate without installing it. tauri-action can make it
+      # (uploadPlainBinary), but names it without the version and makes a bare binary for macOS and
+      # Linux too, where it isn't runnable on its own; so it's renamed and uploaded below.
+      - name: Check the portable executable was built
         if: matrix.portable
         env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-          RELEASE_ID: ${{ needs.prepare.outputs.release-id }}
           # With --target, Cargo puts the build under target/<triple>/ instead of target/.
           BINARY: src-tauri/target/${{ matrix.rust-targets && format('{0}/', matrix.rust-targets) || '' }}release/felterra-deskmate.exe
-          ARCH: ${{ matrix.portable }}
         run: |
           if [ ! -f "$BINARY" ]; then
             echo "::error::$BINARY wasn't built."
             exit 1
           fi
-          if [ -z "$RELEASE_ID" ]; then
-            echo "Dry run: $BINARY was built, and isn't uploaded."
-            exit 0
+
+      # Uploaded here rather than by tauri-action, so that the release is checked right before each
+      # file goes up: only a draft's files are replaced, and a draft can be published at any time,
+      # even while a rerun is building. By release ID, like tauri-action: looking a draft up by its
+      # tag isn't reliable. A rerun replaces the files its first run uploaded, as GitHub refuses a
+      # second of a name.
+      - name: Upload to the draft release
+        if: needs.prepare.outputs.release-id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          RELEASE_ID: ${{ needs.prepare.outputs.release-id }}
+          ARTIFACTS: ${{ steps.build.outputs.artifactPaths }}
+          BINARY: src-tauri/target/${{ matrix.rust-targets && format('{0}/', matrix.rust-targets) || '' }}release/felterra-deskmate.exe
+          ARCH: ${{ matrix.portable }}
+        run: |
+          upload() {
+            local file=$1 name=$2 listed existing encoded
+            if [ "$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --jq .draft)" != "true" ]; then
+              echo "::error::The release for $TAG is published, so its files are left alone: $name wasn't uploaded."
+              exit 1
+            fi
+            # GitHub turns everything but letters, digits, _ and - into dots in a file's name;
+            # its label keeps the name as given.
+            listed=$(sed -E 's/[^A-Za-z0-9_-]/./g; s/\.\././g' <<< "$name")
+            for existing in $(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" --paginate \
+              --jq ".[] | select(.name == \"$listed\" or .label == \"$name\") | .id"); do
+              gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$existing"
+            done
+            encoded=$(jq -rn --arg name "$name" '$name | @uri')
+            echo "Uploading $name"
+            curl --fail-with-body --silent --show-error --retry 3 \
+              -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream" \
+              --data-binary "@$file" \
+              "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets?name=$encoded&label=$encoded" \
+              > /dev/null
+          }
+          while IFS= read -r file; do
+            # Windows paths, from tauri-action, in the form bash takes.
+            if command -v cygpath > /dev/null; then file=$(cygpath -u "$file"); fi
+            # The .app bundle is a folder; the disk image carries it.
+            [ -f "$file" ] || continue
+            upload "$file" "$(basename "$file")"
+          done < <(jq -r '.[]' <<< "$ARTIFACTS")
+          if [ -n "$ARCH" ]; then
+            upload "$BINARY" "Felterra.Deskmate_${TAG#v}_${ARCH}-portable.exe"
           fi
-          # By release ID, like tauri-action: looking the draft up by its tag isn't reliable.
-          name="Felterra.Deskmate_${TAG#v}_${ARCH}-portable.exe"
-          # A rerun replaces the file its first run uploaded, as GitHub refuses a second of a name:
-          # the same as tauri-action does with the installers.
-          existing=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" --paginate \
-            --jq ".[] | select(.name == \"$name\") | .id")
-          if [ -n "$existing" ]; then
-            gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$existing"
-          fi
-          curl --fail-with-body --silent --show-error --retry 3 \
-            -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream" \
-            --data-binary "@$BINARY" \
-            "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets?name=$name" \
-            > /dev/null
 
   # Every build job passing doesn't prove anything was attached: a job that uploads nothing
   # still succeeds. So the release itself is checked for every installer.
