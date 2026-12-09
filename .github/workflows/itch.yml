@@ -58,18 +58,29 @@ jobs:
           version="${TAG#v}"
           mkdir -p "$RUNNER_TEMP/builds" && cd "$RUNNER_TEMP/builds"
           # One build per channel: the macOS disk image, the Windows installers, and the Linux
-          # AppImages, which run on most distributions without installing.
+          # AppImages, which run on most distributions without installing. Each by the name
+          # releases have their files under, then by the name with the version that 0.1.0's had,
+          # so it can still be pushed by hand.
           declare -A builds=(
-            [mac]="*_${version}_universal.dmg"
-            [windows]="*_${version}_x64-setup.exe"
-            [windows-arm64]="*_${version}_arm64-setup.exe"
-            [linux]="*_${version}_amd64.AppImage"
-            [linux-arm64]="*_${version}_aarch64.AppImage"
+            [mac]="FelterraDeskmate_macos_universal.dmg *_${version}_universal.dmg"
+            [windows]="FelterraDeskmate_windows_x64-setup.exe *_${version}_x64-setup.exe"
+            [windows-arm64]="FelterraDeskmate_windows_arm64-setup.exe *_${version}_arm64-setup.exe"
+            [linux]="FelterraDeskmate_linux_amd64.AppImage *_${version}_amd64.AppImage"
+            [linux-arm64]="FelterraDeskmate_linux_aarch64.AppImage *_${version}_aarch64.AppImage"
           )
           for channel in "${!builds[@]}"; do
             mkdir "$channel"
-            if ! gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "${builds[$channel]}" --dir "$channel"; then
-              echo "::error::$TAG has no ${builds[$channel]}."
+            found=
+            # Split without expanding the patterns against the folder's files.
+            read -ra patterns <<< "${builds[$channel]}"
+            for pattern in "${patterns[@]}"; do
+              if gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$pattern" --dir "$channel" 2> /dev/null; then
+                found=1
+                break
+              fi
+            done
+            if [ -z "$found" ]; then
+              echo "::error::$TAG has no ${builds[$channel]// / or }."
               exit 1
             fi
           done

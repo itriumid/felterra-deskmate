@@ -27,6 +27,16 @@ latest version. [`PRIVACY.md`](PRIVACY.md) says exactly what it sees and where t
 On [itch.io](https://itrium.itch.io/felterra-deskmate), or from this repository's
 [releases](https://github.com/itriumid/felterra-deskmate/releases), for macOS, Windows and Linux.
 
+Releases after 0.1.0 name their files without the version, so these links always get the newest:
+
+| System | Link |
+| --- | --- |
+| macOS | [FelterraDeskmate_macos_universal.dmg](https://github.com/itriumid/felterra-deskmate/releases/latest/download/FelterraDeskmate_macos_universal.dmg) |
+| Windows | [FelterraDeskmate_windows_x64-setup.exe](https://github.com/itriumid/felterra-deskmate/releases/latest/download/FelterraDeskmate_windows_x64-setup.exe), or [ARM](https://github.com/itriumid/felterra-deskmate/releases/latest/download/FelterraDeskmate_windows_arm64-setup.exe) |
+| Windows, without installing | [FelterraDeskmate_windows_x64-portable.exe](https://github.com/itriumid/felterra-deskmate/releases/latest/download/FelterraDeskmate_windows_x64-portable.exe), or [ARM](https://github.com/itriumid/felterra-deskmate/releases/latest/download/FelterraDeskmate_windows_arm64-portable.exe) |
+| Linux | [FelterraDeskmate_linux_amd64.AppImage](https://github.com/itriumid/felterra-deskmate/releases/latest/download/FelterraDeskmate_linux_amd64.AppImage), [.deb](https://github.com/itriumid/felterra-deskmate/releases/latest/download/FelterraDeskmate_linux_amd64.deb), [.rpm](https://github.com/itriumid/felterra-deskmate/releases/latest/download/FelterraDeskmate_linux_x86_64.rpm) |
+| Linux, ARM | [FelterraDeskmate_linux_aarch64.AppImage](https://github.com/itriumid/felterra-deskmate/releases/latest/download/FelterraDeskmate_linux_aarch64.AppImage), [.deb](https://github.com/itriumid/felterra-deskmate/releases/latest/download/FelterraDeskmate_linux_arm64.deb), [.rpm](https://github.com/itriumid/felterra-deskmate/releases/latest/download/FelterraDeskmate_linux_aarch64.rpm) |
+
 Deskmate isn't signed by Apple or Microsoft, so both warn you the first time:
 
 - **macOS** says it can't check Felterra Deskmate for malware. Press Done, then open System
