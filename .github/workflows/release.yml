@@ -181,17 +181,28 @@ jobs:
           fi
           # By release ID, like tauri-action: looking the draft up by its tag isn't reliable.
           name="Felterra.Deskmate_${TAG#v}_${ARCH}-portable.exe"
-          # A rerun replaces the file its first run uploaded: GitHub refuses a second of a name.
-          existing=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" --paginate \
-            --jq ".[] | select(.name == \"$name\") | .id")
-          if [ -n "$existing" ]; then
-            gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$existing"
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --jq .draft)" != "true" ]; then
+            echo "::error::The release for $TAG is already published; its files are left alone."
+            exit 1
           fi
-          curl --fail-with-body --silent --show-error --retry 3 \
+          # Uploaded under a passing name first, as GitHub refuses a second file of a name: on a
+          # rerun, the file the first run uploaded is replaced only once the new one is in place.
+          assets() {
+            gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" --paginate \
+              --jq ".[] | select(.name == \"$1\") | .id"
+          }
+          for stale in $(assets "$name.uploading"); do
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$stale"
+          done
+          uploaded=$(curl --fail-with-body --silent --show-error --retry 3 \
             -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream" \
             --data-binary "@$BINARY" \
-            "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets?name=$name" \
-            > /dev/null
+            "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets?name=$name.uploading" \
+            | jq -r .id)
+          for previous in $(assets "$name"); do
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$previous"
+          done
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/assets/$uploaded" -f name="$name" > /dev/null
 
   # Every build job passing doesn't prove anything was attached: a job that uploads nothing
   # still succeeds. So the release itself is checked for every installer.
