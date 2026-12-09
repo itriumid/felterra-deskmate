@@ -15,6 +15,7 @@
   } from "#lib/settings.ts";
 
   const SIZES = [
+    { scale: 1, label: "Tiny" },
     { scale: 2, label: "Small" },
     { scale: 3, label: "Medium" },
     { scale: 4, label: "Large" },
@@ -126,6 +127,7 @@
           </label>
         {/each}
       </div>
+      <p class="muted">Tiny fits on the taskbar: drag him down onto it.</p>
     </section>
 
     <section aria-labelledby="notice-heading">
@@ -196,6 +198,7 @@
       <button onclick={() => openLink("source")}>Read the source</button>
     </div>
   </section>
+
 </main>
 
 <style>

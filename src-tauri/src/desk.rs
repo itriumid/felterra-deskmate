@@ -21,11 +21,12 @@ pub fn fit_pet(app: &AppHandle, scale: u32) {
     keep_on_screen(&window, size.to_physical(window.scale_factor().unwrap_or(1.0)));
 }
 
+/// Keeps him within the whole screen, not just the part windows are given: he may sit on the
+/// taskbar or the Dock if he's put there.
 fn keep_on_screen(window: &WebviewWindow, size: PhysicalSize<i32>) {
     let (Ok(position), Ok(Some(monitor))) = (window.outer_position(), window.current_monitor()) else { return };
-    let area = monitor.work_area();
-    let (left, top) = (area.position.x, area.position.y);
-    let (right, bottom) = (left + area.size.width as i32, top + area.size.height as i32);
+    let (left, top) = (monitor.position().x, monitor.position().y);
+    let (right, bottom) = (left + monitor.size().width as i32, top + monitor.size().height as i32);
     let x = position.x.min(right - size.width).max(left);
     let y = position.y.min(bottom - size.height).max(top);
     if (x, y) != (position.x, position.y) {

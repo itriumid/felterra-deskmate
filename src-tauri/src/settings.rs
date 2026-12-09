@@ -5,12 +5,12 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager};
 
-pub const SCALES: std::ops::RangeInclusive<u32> = 2..=5;
+pub const SCALES: std::ops::RangeInclusive<u32> = 1..=5;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
-    /// How many screen pixels each of Tompel's pixels takes, from 2 to 5.
+    /// How many screen pixels each of Tompel's pixels takes, from 1 to 5.
     pub scale: u32,
     pub react_to_typing: bool,
     pub react_to_clicks: bool,
@@ -112,5 +112,6 @@ mod tests {
     fn values_are_brought_into_range() {
         let settings = Settings { scale: 40, break_reminder_minutes: 10_000, ..Settings::default() }.sanitized();
         assert_eq!((settings.scale, settings.break_reminder_minutes), (5, 240));
+        assert_eq!(Settings { scale: 0, ..Settings::default() }.sanitized().scale, 1);
     }
 }

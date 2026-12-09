@@ -7,7 +7,8 @@ company at your desk. He sits on top of your other windows, and when you type, h
 he kneads when you type slowly, stomps at an ordinary pace, and goes into a frenzy when you're
 flying. When you click, his ears twitch. When you stop, he finds things to
 do: he looks about, washes his face, yawns, and after a few quiet minutes he dozes off until you
-come back. Pet him by clicking him, and drag him anywhere.
+come back. Pet him by clicking him, and drag him anywhere; on the Tiny size he fits on the
+taskbar. Clicks anywhere he hasn't drawn go through to whatever's behind him.
 
 He also keeps time for you:
 

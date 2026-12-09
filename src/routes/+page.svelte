@@ -23,6 +23,9 @@
   const SPRITE_TOP = 24;
 
   let canvas: HTMLCanvasElement;
+  let bubbleButton = $state<HTMLButtonElement | null>(null);
+  /** Whether he was last reached with the keyboard, the only time his focus ring is drawn. */
+  let keyboard = $state(false);
   let settings = $state<Settings | null>(null);
   let inputStatus = $state<InputStatus>("starting");
   let bubble = $state<{ text: string; kind: "timer" | "break" | "permission" } | null>(null);
@@ -106,6 +109,7 @@
   // Dragging moves his window; a click without a drag pets him.
   let pressedAt: { x: number; y: number } | null = null;
   function onPointerDown(event: PointerEvent) {
+    keyboard = false;
     if (event.button !== 0) return;
     pressedAt = { x: event.clientX, y: event.clientY };
   }
@@ -124,14 +128,61 @@
     if (onTompel(event)) deskmate.pet(Date.now());
   }
   function onTompel(event: PointerEvent | MouseEvent) {
+    return onTompelAt(event.clientX, event.clientY);
+  }
+  /** Whether a point in his window, in its own pixels, is on one of his. */
+  function onTompelAt(clientX: number, clientY: number) {
     const bounds = canvas.getBoundingClientRect();
-    const x = Math.floor(((event.clientX - bounds.left) / bounds.width) * CANVAS_WIDTH);
-    const y = Math.floor(((event.clientY - bounds.top) / bounds.height) * CANVAS_HEIGHT) - SPRITE_TOP;
+    const x = Math.floor(((clientX - bounds.left) / bounds.width) * CANVAS_WIDTH) - lastShake;
+    const y = Math.floor(((clientY - bounds.top) / bounds.height) * CANVAS_HEIGHT) - SPRITE_TOP;
     const image = frames.get(lastKey);
-    return !!image && y >= 0 && y < HEIGHT && image.data[(y * WIDTH + x) * 4 + 3] > 0;
+    return !!image && x >= 0 && x < WIDTH && y >= 0 && y < HEIGHT && image.data[(y * WIDTH + x) * 4 + 3] > 0;
   }
   function onKeyDown(event: KeyboardEvent) {
     if (event.key === "Enter" || event.key === " ") deskmate.pet(Date.now());
+  }
+
+  // His window is a rectangle, and he isn't: everywhere he hasn't drawn, clicks go through to
+  // whatever's behind it. Windows and Linux would otherwise catch them on the whole rectangle.
+  // So the window lets the pointer through until the cursor is over him or his bubble.
+  let windowAt = { x: 0, y: 0, width: 1, height: 1 };
+  let passingThrough = false;
+  async function watchPointer() {
+    let delay = 40;
+    try {
+      const cursor = await cursorPosition();
+      const x = ((cursor.x - windowAt.x) / windowAt.width) * window.innerWidth;
+      const y = ((cursor.y - windowAt.y) / windowAt.height) * window.innerHeight;
+      const bubbleBounds = bubbleButton?.getBoundingClientRect();
+      const over =
+        pressedAt !== null ||
+        onTompelAt(x, y) ||
+        (!!bubbleBounds &&
+          x >= bubbleBounds.left &&
+          x < bubbleBounds.right &&
+          y >= bubbleBounds.top &&
+          y < bubbleBounds.bottom);
+      await letThrough(!over);
+      // Far from his window, nothing can change soon: look less often.
+      const away = Math.max(-x, x - window.innerWidth, -y, y - window.innerHeight);
+      if (away > window.innerWidth) delay = 200;
+    } catch {
+      // The cursor's position isn't always available, under Wayland for one: then his whole
+      // window takes clicks, as it would without this.
+      await letThrough(false).catch(() => {});
+      delay = 1000;
+    }
+    setTimeout(watchPointer, delay);
+  }
+  async function letThrough(through: boolean) {
+    if (through === passingThrough) return;
+    await getCurrentWindow().setIgnoreCursorEvents(through);
+    passingThrough = through;
+  }
+  async function trackWindow() {
+    const current = getCurrentWindow();
+    const [position, size] = await Promise.all([current.innerPosition(), current.innerSize()]);
+    windowAt = { x: position.x, y: position.y, width: size.width || 1, height: size.height || 1 };
   }
 
   // Where the cursor is, from his head, every so often while he's awake and looking.
@@ -174,12 +225,15 @@
         if (bubble?.kind === "timer") bubble = null;
       }),
       onSettingsChanged((changed) => (settings = changed)),
+      getCurrentWindow().onMoved(() => void trackWindow()),
+      getCurrentWindow().onResized(() => void trackWindow()),
       onInputStatus((status) => (inputStatus = status)),
     ];
     getSettings().then((loaded) => (settings = loaded));
     getInputStatus().then((status) => (inputStatus = status));
     tick();
     watchCursor();
+    trackWindow().finally(watchPointer);
     return () => unlisten.forEach((promise) => promise.then((stop) => stop()));
   });
 
@@ -192,8 +246,15 @@
   });
 </script>
 
+<svelte:window
+  onkeydown={(event) => {
+    if (event.key === "Tab") keyboard = true;
+  }}
+/>
+
 <main
   class="desk"
+  class:keyboard
   oncontextmenu={(event) => {
     event.preventDefault();
     openSettings();
@@ -202,7 +263,7 @@
   <!-- Read out when he calls, for anyone who can't see his bubble; the countdown stays quiet. -->
   <p class="announcement" role="status">{bubble && bubble.kind !== "permission" ? bubble.text : ""}</p>
   {#if bubble}
-    <button class="bubble" onclick={dismiss} aria-label="{bubble.text} Dismiss">
+    <button class="bubble" bind:this={bubbleButton} onclick={dismiss} aria-label="{bubble.text} Dismiss">
       {bubble.text}
     </button>
   {:else if countdown}
@@ -239,8 +300,9 @@
   }
 
   /* Inside his window, which would cut off an outline drawn around it; dark and light, so it
-     shows on any wallpaper. */
-  .tompel:focus-visible {
+     shows on any wallpaper. Only when he was reached with the keyboard: WebView2 counts a click
+     on him as reason enough to draw it, and a box round a cat isn't what a click asked for. */
+  .keyboard .tompel:focus-visible {
     box-shadow:
       inset 0 0 0 2px #f8f8fa,
       inset 0 0 0 4px #2b1d1a;
@@ -301,6 +363,19 @@
   .bubble:focus-visible {
     outline: 2px solid #2b1d1a;
     outline-offset: 2px;
+  }
+
+  /* Tiny, sized to sit on the taskbar: the same bubble, smaller, so it still fits his window. */
+  @media (max-width: 160px) {
+    .bubble {
+      width: 98%;
+      padding: 2px 4px;
+      font-size: 9px;
+    }
+
+    .countdown {
+      font-size: 10px;
+    }
   }
 
   .countdown {
