@@ -87,6 +87,7 @@ mod system {
     }
 
     type Send = unsafe extern "C" fn(*mut c_void, *mut c_void) -> *mut c_void;
+    type SendForNumber = unsafe extern "C" fn(*mut c_void, *mut c_void) -> isize;
     type SendWithError = unsafe extern "C" fn(*mut c_void, *mut c_void, *mut *mut c_void) -> bool;
 
     pub fn set(_app: &tauri::AppHandle, on: bool) -> Result<(), String> {
@@ -97,17 +98,24 @@ mod system {
             }
             let send: Send = std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
             let send_with_error: SendWithError = std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+            let send_for_number: SendForNumber = std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
             let service = send(class, sel_registerName(c"mainAppService".as_ptr()));
             if service.is_null() {
                 return Err("macOS has no login item for this app".into());
             }
+            // Switching off what isn't there is done already: SMAppServiceStatus is 0 when it
+            // isn't registered, and 3 when macOS can't find it.
+            if !on && matches!(send_for_number(service, sel_registerName(c"status".as_ptr())), 0 | 3) {
+                return Ok(());
+            }
             let action = if on { c"registerAndReturnError:" } else { c"unregisterAndReturnError:" };
             let mut error = null_mut();
-            // Switching off what's already off is still off.
-            if send_with_error(service, sel_registerName(action.as_ptr()), &mut error) || !on {
+            if send_with_error(service, sel_registerName(action.as_ptr()), &mut error) {
                 Ok(())
-            } else {
+            } else if on {
                 Err("macOS didn't add the login item".into())
+            } else {
+                Err("macOS didn't remove the login item".into())
             }
         }
     }
