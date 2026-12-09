@@ -20,7 +20,10 @@ on:
         required: true
 
 # One push to the page at a time, each run to the end: two releases pushed at once could leave its
-# channels on different versions, and a run stopped partway could too.
+# channels on different versions, and a run stopped partway could too. GitHub keeps only one run
+# waiting, though: a third that arrives while one waits takes its place, and the one it replaced
+# never runs. After publishing two releases close together, check both ran, and run any that
+# didn't by hand.
 concurrency:
   group: itch-${{ vars.ITCH_GAME }}
   cancel-in-progress: false
