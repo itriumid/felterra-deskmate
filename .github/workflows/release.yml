@@ -144,6 +144,19 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # Only a draft's files are replaced. Rerunning a build after the release was published would
+      # otherwise swap its installers under the people downloading them.
+      - name: Check the release is still a draft
+        if: needs.prepare.outputs.release-id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ needs.prepare.outputs.release-id }}
+        run: |
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --jq .draft)" != "true" ]; then
+            echo "::error::This release is already published, so its files are left alone."
+            exit 1
+          fi
+
       # No Rust cache here on purpose: a release is built from a clean slate, so nothing a
       # pull request's cache picked up can end up inside a shipped installer.
       - name: Build and upload the installers
@@ -181,28 +194,18 @@ jobs:
           fi
           # By release ID, like tauri-action: looking the draft up by its tag isn't reliable.
           name="Felterra.Deskmate_${TAG#v}_${ARCH}-portable.exe"
-          if [ "$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --jq .draft)" != "true" ]; then
-            echo "::error::The release for $TAG is already published; its files are left alone."
-            exit 1
+          # A rerun replaces the file its first run uploaded, as GitHub refuses a second of a name:
+          # the same as tauri-action does with the installers.
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" --paginate \
+            --jq ".[] | select(.name == \"$name\") | .id")
+          if [ -n "$existing" ]; then
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$existing"
           fi
-          # Uploaded under a passing name first, as GitHub refuses a second file of a name: on a
-          # rerun, the file the first run uploaded is replaced only once the new one is in place.
-          assets() {
-            gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets" --paginate \
-              --jq ".[] | select(.name == \"$1\") | .id"
-          }
-          for stale in $(assets "$name.uploading"); do
-            gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$stale"
-          done
-          uploaded=$(curl --fail-with-body --silent --show-error --retry 3 \
+          curl --fail-with-body --silent --show-error --retry 3 \
             -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream" \
             --data-binary "@$BINARY" \
-            "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets?name=$name.uploading" \
-            | jq -r .id)
-          for previous in $(assets "$name"); do
-            gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$previous"
-          done
-          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/assets/$uploaded" -f name="$name" > /dev/null
+            "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets?name=$name" \
+            > /dev/null
 
   # Every build job passing doesn't prove anything was attached: a job that uploads nothing
   # still succeeds. So the release itself is checked for every installer.
