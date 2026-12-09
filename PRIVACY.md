@@ -16,7 +16,7 @@ How each system's listener gets there:
 | System | How it listens | What it reads from an event |
 | --- | --- | --- |
 | macOS | A listen-only event tap ([`macos.rs`](src-tauri/src/input/macos.rs)): it can watch events go by, never change or block them | The event's kind (key down, button down), and whether a key is repeating because it's held |
-| Windows | Low-level keyboard and mouse hooks ([`windows.rs`](src-tauri/src/input/windows.rs)) | The message's kind (key down, button down); the structure that names the key is never read |
+| Windows | Low-level keyboard and mouse hooks ([`windows.rs`](src-tauri/src/input/windows.rs)) | The message's kind (key down, key up, button down), and the time between them, to tell a held key repeating from typing; the structure that names the key is never read |
 | Linux | The kernel's input devices ([`linux.rs`](src-tauri/src/input/linux.rs)) | The event's kind and value (pressed, released, repeating), and its code only to tell a mouse button from a key |
 
 The listener uses no library: each file calls its system's own interface directly, so all of the
