@@ -26,6 +26,12 @@ code that sees your input is in those three files and [`mod.rs`](src-tauri/src/i
 awake and you haven't switched this off, the window asks where the cursor is and turns it into
 left, right, up, down or ahead. The position itself goes nowhere.
 
+**Whether your cursor is over him, so clicks beside him go through.** His window is a rectangle,
+and he isn't, so it asks where the cursor is for as long as the app runs, whatever the setting
+above: 25 times a second near his window, 5 times a second farther away. Each answer is checked
+against his picture, to decide whether his window takes the next click, and then dropped. It's
+never kept or sent.
+
 ## What Deskmate keeps
 
 One file, `settings.json`, in the app's configuration folder: Tompel's size, what he reacts to,
