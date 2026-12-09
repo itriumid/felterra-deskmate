@@ -31,9 +31,26 @@
       ? "windows"
       : "linux";
 
-  async function change(update: Partial<Settings>) {
+  // Saves go one at a time, each from the last one the app confirmed, so a change made while
+  // another is saving can't put back what that one changed.
+  let confirmed: Settings | null = null;
+  let waiting: Partial<Settings> = {};
+  let saving = Promise.resolve();
+  function change(update: Partial<Settings>) {
     if (!settings) return;
-    settings = await setSettings({ ...settings, ...update });
+    settings = { ...settings, ...update };
+    waiting = { ...waiting, ...update };
+    saving = saving.then(async () => {
+      if (!confirmed || Object.keys(waiting).length === 0) return;
+      const batch = waiting;
+      waiting = {};
+      try {
+        confirmed = await setSettings({ ...confirmed, ...batch });
+      } catch {
+        // Not saved: the controls go back to what was.
+      }
+      settings = { ...confirmed, ...waiting };
+    });
   }
 
   async function askForAccess() {
@@ -42,7 +59,7 @@
   }
 
   onMount(() => {
-    getSettings().then((loaded) => (settings = loaded));
+    getSettings().then((loaded) => (settings = confirmed = loaded));
     getInputStatus().then((status) => (inputStatus = status));
     const stop = onInputStatus((status) => (inputStatus = status));
     return () => stop.then((unlisten) => unlisten());
