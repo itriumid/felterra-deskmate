@@ -140,7 +140,13 @@
           {/each}
         </select>
       </label>
-      <p class="muted">Five minutes away from the keyboard counts as a break, and starts the count again.</p>
+      {#if inputStatus === "listening"}
+        <p class="muted">Five minutes away from the keyboard counts as a break, and starts the count again.</p>
+      {:else}
+        <p class="muted">
+          Until Tompel can see you type, he can't tell work from a break, so he reminds you on the clock instead.
+        </p>
+      {/if}
     </section>
 
     <section aria-labelledby="timer-heading">

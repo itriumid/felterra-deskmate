@@ -89,8 +89,11 @@
       bubble = { kind: "timer", text: "Time's up!" };
       deskmate.call(time, 4 * SECOND);
     }
+    // Without seeing you type he can't tell work from a break, so he reminds you on the clock.
+    // A reminder is worth more than his note about permission, which comes back after it.
     const minutes = settings?.breakReminderMinutes ?? 0;
-    if (minutes > 0 && !bubble && time - workStarted >= minutes * MINUTE && time - lastWork < BREAK_LENGTH) {
+    const working = inputStatus !== "listening" || time - lastWork < BREAK_LENGTH;
+    if (minutes > 0 && (!bubble || bubble.kind === "permission") && time - workStarted >= minutes * MINUTE && working) {
       bubble = { kind: "break", text: `${minutes} minutes straight. Stretch with me?` };
       deskmate.call(time);
     }
