@@ -55,6 +55,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
+          # The version itch.io shows comes from the tag, so a tag that isn't one stops the push
+          # before anything goes up. A release that has come loose from its tag, which GitHub
+          # names untagged-<hash>, would otherwise be pushed labelled with that name. Attach it to
+          # its tag again, then run this by hand with the tag.
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::\"$TAG\" isn't a version tag such as v0.2.0. If the release has come loose from its tag, attach it to the tag again and run this workflow with that tag."
+            exit 1
+          fi
           version="${TAG#v}"
           mkdir -p "$RUNNER_TEMP/builds" && cd "$RUNNER_TEMP/builds"
           # One build per channel: the macOS disk image, the Windows installers, and the Linux
