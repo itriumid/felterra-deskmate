@@ -126,6 +126,14 @@ mod tests {
     }
 
     #[test]
+    fn the_installer_can_read_start_with_computer() {
+        // windows/hooks.nsh looks for this line, as written, to put the startup entry back after
+        // an upgrade.
+        let text = serde_json::to_string_pretty(&Settings { start_with_computer: true, ..Settings::default() }).unwrap();
+        assert!(text.lines().any(|line| line.starts_with(r#"  "startWithComputer": true"#)), "{text}");
+    }
+
+    #[test]
     fn values_are_brought_into_range() {
         let settings = Settings { scale: 40, break_reminder_minutes: 10_000, ..Settings::default() }.sanitized();
         assert_eq!((settings.scale, settings.break_reminder_minutes), (5, 240));

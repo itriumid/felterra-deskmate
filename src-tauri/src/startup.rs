@@ -5,7 +5,10 @@
 //!   every launch while it's on, so an update, a reinstall, or a second install somewhere else
 //!   leaves one entry, pointing at the copy that last started; taken away on every launch while
 //!   it's off. The `.exe` and `.msi` uninstallers remove it too (`windows/hooks.nsh`,
-//!   `windows/startup-cleanup.wxs`), but not when they run as part of an update.
+//!   `windows/startup-cleanup.wxs`), but not when they run as part of an update, and the `.exe`
+//!   uninstaller only if it points at the copy being uninstalled. An upgrade by the `.exe`
+//!   installer that uninstalls the old copy first can't be told from an uninstall, so the
+//!   installer puts the entry back afterwards when `settings.json` has it on.
 //! - **macOS**: the system's own login item for the app (`SMAppService`, macOS 13 and later),
 //!   which macOS forgets by itself when the app is deleted.
 //! - **Linux**: a `.desktop` file in the autostart folder, rewritten and taken away as on
