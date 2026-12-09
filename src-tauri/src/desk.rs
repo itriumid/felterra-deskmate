@@ -4,6 +4,7 @@
 use crate::settings;
 use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::TrayIconBuilder;
+use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::{
     App, AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, Window, Wry,
@@ -136,8 +137,15 @@ fn show_settings(app: &AppHandle) {
 /// The tray menu's "Tompel on the desk", kept so it stays true however he's shown or put away.
 struct OnDesk(CheckMenuItem<Wry>);
 
+/// How many times he's been shown, so a goodbye still waving can tell he was brought back in the
+/// meantime, and not put him away after all.
+static SHOWN: AtomicU64 = AtomicU64::new(0);
+
 /// Shows him, or puts him away until he's brought back from the tray or the app is opened again.
 pub fn set_on_desk(app: &AppHandle, shown: bool) {
+    if shown {
+        SHOWN.fetch_add(1, Ordering::SeqCst);
+    }
     if let Some(window) = app.get_webview_window("pet") {
         let _ = if shown { window.show() } else { window.hide() };
     }
@@ -160,9 +168,14 @@ fn after_goodbye(app: &AppHandle, then: impl FnOnce(&AppHandle) + Send + 'static
     });
 }
 
-/// Puts him away, once he's waved.
+/// Puts him away, once he's waved, unless he's been shown again while he waved.
 fn put_away(app: &AppHandle) {
-    after_goodbye(app, |app| set_on_desk(app, false));
+    let shown = SHOWN.load(Ordering::SeqCst);
+    after_goodbye(app, move |app| {
+        if SHOWN.load(Ordering::SeqCst) == shown {
+            set_on_desk(app, false);
+        }
+    });
 }
 
 /// Quits, once he's waved.
