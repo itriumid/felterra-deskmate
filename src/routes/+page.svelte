@@ -247,13 +247,16 @@
         render(time);
       }),
       // He's about to be put away, or the app quits: the app waits for him to finish waving.
+      // What he was saying comes back after, so a timer that's gone off is still there when he's
+      // brought back, unless he's had something newer to say meanwhile.
       listen("goodbye", () => {
         const time = Date.now();
+        const saying = bubble?.kind === "goodbye" ? null : bubble;
         deskmate.wave(time);
         bubble = { kind: "goodbye", text: "Bye! See you soon." };
         render(time);
         setTimeout(() => {
-          if (bubble?.kind === "goodbye") bubble = null;
+          if (bubble?.kind === "goodbye") bubble = saying;
         }, WAVE_LENGTH + 200);
       }),
       listen<number>("timer", (event) => {
