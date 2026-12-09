@@ -19,6 +19,12 @@ on:
         description: Tag of the release to push, such as v0.1.0
         required: true
 
+# One push to the page at a time, each run to the end: two releases pushed at once could leave its
+# channels on different versions, and a run stopped partway could too.
+concurrency:
+  group: itch-${{ vars.ITCH_GAME }}
+  cancel-in-progress: false
+
 # Any `permissions:` block replaces the default token scopes, so grant per job.
 permissions: {}
 
