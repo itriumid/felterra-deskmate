@@ -10,8 +10,8 @@ is exactly what happens, and where to check it.
 [`src-tauri/src/input/`](src-tauri/src/input/) turns every event into one of two words, `key`
 or `click`, and that's all that leaves it. No key, no character, no text, no pointer position.
 Nothing is written to disk or logged. To know how fast to stomp, Tompel keeps the times of the
-presses in the last second, in memory, and drops each one after that second
-([`behavior.ts`](src/lib/behavior.ts)); nothing older is kept or counted.
+key presses in the last second, in memory, and drops each one after that second
+([`behavior.ts`](src/lib/behavior.ts)); clicks aren't timed, and nothing older is kept or counted.
 
 How each system's listener gets there:
 
