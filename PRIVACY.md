@@ -9,7 +9,16 @@ is exactly what happens, and where to check it.
 **That a key went down, or a mouse button. Never which one.** The listener in
 [`src-tauri/src/input/`](src-tauri/src/input/) turns every event into one of two words, `key`
 or `click`, and that's all that leaves it. No key, no character, no text, no pointer position.
-Nothing is stored, logged or counted up over time.
+Nothing is written to disk or logged, and the only things kept in memory are times, never what
+was pressed ([`behavior.ts`](src/lib/behavior.ts)):
+
+- **When recent keys went down**, to set how fast Tompel stomps. Only the last second's count,
+  but the list is trimmed when the next key goes down, so after you stop typing it still holds
+  that last second's times until you type again. Clicks aren't in it.
+- **When you last pressed a key or clicked**, and when your current stretch of work began, for
+  the break reminder and to know when he can doze off. Each new key or click replaces the last.
+
+All of it is gone when Deskmate quits.
 
 How each system's listener gets there:
 
